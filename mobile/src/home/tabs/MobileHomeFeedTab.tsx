@@ -68,7 +68,7 @@ export function MobileHomeFeedTab(
           {data.connectedHosts.length > 0 && (
             <NavBarButton
               icon={Sparkles}
-              accessibilityLabel="个人助理"
+              accessibilityLabel={t('assistant.title', '个人助理')}
               onPress={() => data.router.push('/personal-assistant')}
             />
           )}

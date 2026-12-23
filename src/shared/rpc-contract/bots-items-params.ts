@@ -203,6 +203,14 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
 export const BotItemsOwnerComment = lazyZodSchema(() =>
   z
     .strictObject({
+      assistantGuard: z
+        .strictObject({
+          replaces: z.string().min(8).max(96).optional(),
+          version: z.number().int().positive(),
+          botId: z.string().min(1),
+          model: z.string().min(1)
+        })
+        .optional(),
       ...Owner,
       item: Item,
       text: z.string(),

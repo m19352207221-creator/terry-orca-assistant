@@ -24,6 +24,7 @@ import {
 
 type MobileDictationSession = {
   id: string
+  assistantLocal?: true
   owner: string
   clientId: string
   /** The dictionary it was transcribed with, which cleanup spells by too. */
@@ -49,9 +50,15 @@ export class RuntimeMobileDictationController {
   async start(params: {
     dictationId: string
     modelId?: string
+    assistantLocal?: true
     worktreeId?: string
     clientId?: string
-  }): Promise<{ dictationId: string; modelId: string; dedupesResentChunks: true }> {
+  }): Promise<{
+    dictationId: string
+    modelId: string
+    dedupesResentChunks: true
+    assistantLocal?: true
+  }> {
     const store = this.requireStore()
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
     if (!voice.enabled) {
@@ -62,6 +69,9 @@ export class RuntimeMobileDictationController {
       throw new Error('voice_model_not_selected')
     }
     const manifest = getCatalogModel(modelId)
+    if (params.assistantLocal && (!manifest || !isLocalSpeechModel(manifest))) {
+      throw new Error('assistant_local_asr_required')
+    }
     if (manifest && isLocalSpeechModel(manifest) && !hasLocalSpeechRecognizer()) {
       throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
     }
@@ -74,15 +84,19 @@ export class RuntimeMobileDictationController {
       throw new Error('dictation_requires_mobile_client')
     }
     const previous = this.sessions.get(clientId)
+    if (params.assistantLocal && previous) {
+      throw new Error('assistant_audio_busy')
+    }
     if (previous && previous.state !== 'closing') {
       // A phone runs one dictation at a time, so its new start retires one it lost track of (app relaunch inside the grace).
       await this.stopSession(previous, { discard: true })
     }
 
     const owner = `mobile:${clientId}:${params.dictationId}`
-    const terms = hostDictationTerms(store, params.worktreeId)
+    const terms = params.assistantLocal ? [] : hostDictationTerms(store, params.worktreeId)
     const session: MobileDictationSession = {
       id: params.dictationId,
+      assistantLocal: params.assistantLocal,
       owner,
       clientId,
       terms,
@@ -119,7 +133,12 @@ export class RuntimeMobileDictationController {
       throw error
     }
     // Tells the phone it may resend chunks a drop left unanswered.
-    return { dictationId: params.dictationId, modelId, dedupesResentChunks: true }
+    return {
+      dictationId: params.dictationId,
+      modelId,
+      dedupesResentChunks: true,
+      ...(params.assistantLocal ? { assistantLocal: true as const } : {})
+    }
   }
 
   feed(params: {
@@ -171,6 +190,9 @@ export class RuntimeMobileDictationController {
       throw new Error(session.errors[0])
     }
     const heard = session.transcript.snapshot().text
+    if (session.assistantLocal) {
+      return { dictationId: params.dictationId, text: heard }
+    }
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
     const cleaned = await cleanUpDictatedText(

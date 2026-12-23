@@ -1,47 +1,120 @@
-# Personal assistant mobile entry
+# Native personal assistant calls
 
-This change adds a native Expo Router screen at /personal-assistant and a Sparkles entry on the
-mobile Feed. It uses the currently connected Orca host and its existing Bot Home Chat. It does not
-create a server, QR flow, public endpoint, model selector, or automatic task runner.
+The Sparkles button in the connected mobile Feed opens /personal-assistant.
+Both ends need this fork. The host uses the existing authenticated mobile RPC
+connection. No new listener, relay, account, telemetry backend or payment API is required.
+A plain text request and a spoken turn share the same planner and confirmation screen.
 
-The screen reads item summaries through the existing owner list RPC. It passes at most five recent
-non-snoozed open items as bounded evidence to Home Chat. Waiting, canceled, done, and snoozed items
-are excluded from execution evidence. The prompt requests a strict JSON plan with goal, rationale,
-references, candidate_bot, model, expected_calls, expected_cost, side_effects,
-requires_confirmation, and a request_id.
+## Build and try
 
-assistant-response-bridge.ts subscribes through the authenticated nativeChat.subscribe protocol
-using the Bot agent and Home Chat session. It keeps only a small stream window, matches the unique
-request id, requires a strict JSON assistant row, preserves the row's model label and host event
-id, and validates references against the allow-listed evidence. It emits waiting, plan,
-parse-failed, failed, and timeout states. Text that is not strict JSON, a stale reference, an
-unknown model, or a host error is visible and never converted into a plan.
+1. Use the repository's pinned Node and pnpm versions. From the root run
+   `pnpm install --frozen-lockfile` and `pnpm run build:packages`. Use the regular
+   development build in an isolated desktop profile. `pnpm dev` launches the desktop.
+   This feature does not migrate an installed app.
+2. On Windows x64 the planner requires the existing npm Codex Windows x64 binary,
+   a ChatGPT login with a supported subscription and the exact model
+   `gpt-6.3-astra`. It declines if the CLI or subscription checks are unavailable.
+   Enable local dictation on this development desktop with a ready local model
+   supporting the language in use. No model is downloaded automatically.
+3. On macOS install Xcode and the signing identity for the test phone. In
+   `mobile` use the repository workspace dependencies and run
+   `pnpm exec expo run:ios --device`. The Swift audio module requires a new native
+   build. A JavaScript refresh alone cannot supply voice playback.
+4. Connect the test phone using Orca's normal paired device flow. In the connected
+   Feed tap Sparkles, then 连接近期工作. Inspect the listed sources before permitting
+   the read. Use a non-sensitive planned item in an owned active Bot's Home room,
+   updated within fourteen days. Tap any title to exclude it.
+5. Tap 开始通话 and review the disclosure. Say “先提一个建议，别执行” and pause.
+   Check the transcript, rationale, dated source, model and request/event IDs.
+   Tap 打断，继续说 during readback and say “改成今天十分钟能做的第一步”.
+   Verify both versions, mute, then hang up and check the microphone indicator.
+   On an unavailable reader the phone shows 文字回执已完成，语音回播未接入.
+6. In an authorized test workspace, review the exact owner comment before confirming.
+   Check its event in the original item. A correlated result appears inline. Open
+   the item to inspect files. Try one confirmed revision while the item is still
+   queued or working. Pause and cancel affect the entire item and send status mail.
+   They cannot revoke side effects or guarantee process termination. Use a disposable
+   test item for each. A refused or unsent request requires fresh confirmation.
+7. Use 个人偏好 to explicitly save a style or remove it. Export the file and
+   import it on another device. Verify the source, conflict refusal and that
+   no transcript, temporary goal or work item appears in the export.
 
-assistant-service.ts binds the validated plan to Orca's existing owner RPCs commentOnBotItem,
-setBotItemsStatus, and readBotItem. A successful comment keeps request id, item UID, revision,
-model label, and host event id as a receipt. Observation maps host item status to queued, running,
-paused, failed, succeeded, or canceled. Pause, cancel, retry, unknown delivery, paid cost, stale
-evidence, and model mismatch remain explicit. A changed plan gets a new revision while previous
-responses and receipts remain in the screen state.
+## Boundaries
 
-The native screen shows model, evidence references, candidate Bot, call and cost markers, side
-effects, confirmation, receipt event id and run status. It offers pause, cancel, retry and one
-new plan request. It also has an explicit confirmed-preference editor plus validated portable JSON
-import/export. The file separates confirmed_preferences, temporary_instruction, project_context,
-and feedback, records its source, rejects unsupported sources and key conflicts, and never stores
-goals or item history.
+- The phone requests scoped item summaries from up to five eligible local Home rooms
+  on one computer after permission. Only up to five approved titles and dates,
+  their per-request aliases, the current utterance, a short prior goal for revisions
+  and a confirmed style from a fixed vocabulary are sent to the subscription model.
+  No chat history, owner identifiers, audio, arbitrary memory fields or files are sent
+  by the planner. Never approve private titles or dictate private material.
+- Audio uses the existing mobile 16 kHz mono PCM bridge. Chunks are ordered and
+  deduplicated per device. Each silence endpoint rotates the host dictation handle
+  within one call. The host also checks the local recognizer and skips project
+  dictionaries and AI cleanup. The phone discards audio during mute and readback.
+  Tap to interrupt playback. This is half duplex. Backgrounding, audio interruption,
+  disconnect timeout or hangup stop capture. The host retires abandoned streams.
+  Pending audio is bounded to twelve seconds. A call lasts at most five minutes
+  or four turns. Submitting to the model can consume quota even if the phone hangs up.
+- Planning uses a private ephemeral Codex app-server thread with no tools or
+  model fallback. It uses one turn at low reasoning effort per utterance and a
+  45-second deadline. The user must authorize subscription use before sending.
+  Unknown or exhausted subscription entitlement and usage-based plans are denied.
+  Monetary cost per turn is unknown. The planner enforces one request at a time
+  and eight attempts per process in ten minutes. The host accepts only a paired
+  mobile workspace caller. Results are schema checked and tied to the host event,
+  request and approved evidence. No generated command or tool call is run.
+- A proposal alone never writes. The only execution adapter sends a bounded brief
+  to the approved item's existing Codex Bot using bots.items.owner.comment.
+  Only a summary or a checklist is allowed. The user approves each write. Bot
+  identity, model configuration, item version, age and availability are rechecked.
+  Version and pause checks run in the SQLite transaction after idempotent replay.
+  A changed or hidden item must be reviewed again. A confirmed correction references
+  its original request. A Bot can continue working after the phone disconnects.
+  The Bot operates under its own existing host permissions and settings. The host
+  cannot guarantee its actual model, spend, tool usage or completion from the comment.
+  No extra paid use is authorized by the brief. Avoid delegating to a paid Bot.
+- Only a real event ID is a queued receipt. Polling uses bots.items.owner.show.
+  Item status is distinct from any worker or dispatch. Only a matching Bot comment
+  starting with `[result REQUEST_ID]` and nonempty content counts as delivery.
+  A `[failed REQUEST_ID]` reply, an unknown delivery or a missing result remains
+  visible for review. Item files may predate a request. No dispatch or file URL
+  is invented. Receipt history on the screen is per mount. Owner comments remain
+  on the computer, and the original item is the durable record.
+- The portable JSON is version 2. Only confirmed_preferences persists from this UI.
+  temporary_instruction, project_context and feedback are empty on export.
+  Conflicting imports, invalid sources and nonempty temporary context are rejected.
 
-Run the normal mobile project with the repository's existing commands. Focused tests are
+## Components and licensing
 
-    mobile/node_modules/.bin/vitest.cmd run src/personal-assistant/native-assistant-policy.test.ts src/personal-assistant/assistant-service.test.ts src/personal-assistant/assistant-response-bridge.test.ts --reporter=dot
+| Component                                                                                                                   | Integration and trade-off                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Orca](https://github.com/stablyai/orca) and @orca/expo-two-way-audio 0.0.1, MIT                                            | Used. Native iOS capture and existing paired RPC to desktop. No additional media server. A high-latency link can exhaust the PCM queue.                                                                                                                                  |
+| [transcribe-cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0, MIT                                               | Used through Orca's local recognizer. Windows x64, local inference. Model weights have separate terms, including [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) and [Silero VAD](https://github.com/snakers4/silero-vad). No weights are bundled. |
+| [AVSpeechSynthesizer](https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer)                               | Used in Swift with an installed Mandarin voice. Apple SDK and system voice terms apply. No separate TTS service. Requires iOS device verification.                                                                                                                       |
+| [react-native-webrtc](https://github.com/react-native-webrtc/react-native-webrtc), MIT                                      | Evaluated. Native iOS module with separate signaling and potentially TURN. React Native Windows is unsupported. Additional server and networking work for desktop reception.                                                                                             |
+| [LiveKit server](https://github.com/livekit/livekit), Apache-2.0                                                            | Evaluated. SFU with iOS client support, Windows deployment possible. Self-hosting requires infrastructure. Hosted media can incur costs and leave the local devices.                                                                                                     |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [faster-whisper](https://github.com/SYSTRAN/faster-whisper), MIT | Evaluated. The former supports native Windows and iOS, the latter uses Python and CTranslate2 on desktop. Both require additional weights and runtime integration here.                                                                                                  |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl), GPL-3.0                                                                   | Evaluated. Local TTS would require a separate engine, voice assets and license review per voice.                                                                                                                                                                         |
 
-The TypeScript check is
+## Offline verification and rollback
 
-    mobile/node_modules/.bin/tsc.cmd --noEmit --pretty false -p mobile/tsconfig.json
+Run from the repository root after building workspace packages.
 
-No personal item titles, chat history, credentials, source media, logs, or local state belong in
-this repository. The user still sends the prepared draft through the normal Home Chat composer,
-because this mobile API does not expose a safe auto-send callback. After the host sends the
-response, this bridge receives only the matching bounded row. It does not claim an iPhone signed
-package, autonomous learning, arbitrary computer control, background workers, or silent model
-fallback.
+```sh
+pnpm tc:node
+pnpm --dir mobile typecheck
+pnpm --dir mobile typecheck:tests
+pnpm exec bun check -p src/assistant-tests/tsconfig.json
+mobile/node_modules/.bin/vitest run mobile/src/personal-assistant src/main/speech/assistant-planner.test.ts src/assistant-tests/assistant-loopback.test.ts src/main/runtime/speech --maxWorkers=2
+```
+
+The transport integration test connects Orca's Node shared-control client and
+desktop E2EE v2 channel over a real WebSocket bound only to IPv4 loopback.
+An ephemeral test principal authenticates. Generated PCM crosses that connection.
+The test checks bad credentials, mute, hangup, reconnection, one submission and
+a late reply. It uses a synthetic recognizer, planner and inbox. Separate tests
+exercise an in-memory Orca item store with outbound mail disabled. They do not require
+a phone, a subscription, real items or recorded audio. Validate the native audio
+route and live Bot separately before distributing. To roll back, build both
+clients from the parent commit or revert the feature commit on a new branch.
+Previously sent item comments are unaffected. No new database schema is required.

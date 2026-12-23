@@ -6,7 +6,56 @@ let ON_INPUT_VOLUME_LEVEL_EVENT_NAME = "onInputVolumeLevelData"
 let ON_RECORDING_CHANGE_EVENT_NAME = "onRecordingChange"
 let ON_AUDIO_INTERRUPTION_EVENT_NAME = "onAudioInterruption"
 
+// Main-queue only. A late delegate callback must never resolve a newer utterance.
+private final class AssistantVoice: NSObject, AVSpeechSynthesizerDelegate {
+    private let synth = AVSpeechSynthesizer()
+    private var active: AVSpeechUtterance?
+    private var pending: Promise?
+
+    func say(_ text: String, _ promise: Promise) {
+        stop()
+        guard !text.isEmpty, let voice = AVSpeechSynthesisVoice.speechVoices().first(where: {
+            $0.language == "zh-CN" && $0.quality == .default
+        }) else {
+            promise.resolve(false)
+            return
+        }
+        let line = AVSpeechUtterance(string: String(text.prefix(420)))
+        line.voice = voice
+        line.rate = AVSpeechUtteranceDefaultSpeechRate
+        active = line
+        pending = promise
+        synth.delegate = self
+        synth.speak(line)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 65) { [weak self] in
+            if self?.active === line { self?.stop() }
+        }
+    }
+
+    func stop() {
+        active = nil
+        let waiting = pending
+        pending = nil
+        synth.stopSpeaking(at: .immediate)
+        waiting?.resolve(false)
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        if active === utterance {
+            active = nil
+            pending?.resolve(true)
+            pending = nil
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        if active === utterance { stop() }
+    }
+}
+
 public class ExpoTwoWayAudioModule: Module {
+    private var assistantMode = false
+    private var reader: AssistantVoice?
     private var audioEngine: AudioEngine?
     // OnDeviceSpeechController on iOS 26 and later; nil before, where every speech function answers unsupported.
     private var speech: AnyObject?
@@ -30,7 +79,26 @@ public class ExpoTwoWayAudioModule: Module {
 
         }
 
+        Function("useAssistantAudio") { (active: Bool) in
+            self.assistantMode = active
+        }
+
+        AsyncFunction("readAssistantReply") { (text: String, promise: Promise) in
+            guard self.assistantMode else {
+                promise.resolve(false)
+                return
+            }
+            if self.reader == nil { self.reader = AssistantVoice() }
+            self.reader?.say(text, promise)
+        }.runOnQueue(.main)
+
+        Function("stopAssistantReply") {
+            DispatchQueue.main.async { [weak self] in self?.reader?.stop() }
+        }
+
         OnDestroy {
+            let voice = self.reader
+            DispatchQueue.main.async { voice?.stop() }
             guard #available(iOS 26.0, *) else { return }
             self.onDeviceSpeech()?.cancel()
         }
@@ -40,7 +108,7 @@ public class ExpoTwoWayAudioModule: Module {
                 if self.audioEngine != nil {
                     return true
                 }
-                self.audioEngine = try AudioEngine()
+                self.audioEngine = try AudioEngine(assistant: self.assistantMode)
                 self.setupMicrophoneCallback()
                 self.setupInputAudioLevelCallback()
                 self.setupAudioInterruptionCallback()

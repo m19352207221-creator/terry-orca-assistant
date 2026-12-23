@@ -1,4 +1,8 @@
-import type { BotItem, BotItemStatus } from '../../../src/shared/bots/bot-items'
+import {
+  botItemHasOpenWork,
+  type BotItem,
+  type BotItemStatus
+} from '../../../src/shared/bots/bot-items'
 
 export type AssistantPermission = 'suggest' | 'confirm' | 'pause' | 'cancel' | 'clarify'
 
@@ -48,17 +52,29 @@ export function prepareAssistantTurn(
 /** This conservative gate only recognizes an explicit approval. All other language remains advice. */
 export function explicitPermissionFromText(text: string): AssistantPermission {
   const value = text.trim()
-  if (/^(暂停|停一下|停止|先停|别做)/.test(value)) return 'pause'
-  if (/^(撤回|取消|算了|不用了)/.test(value)) return 'cancel'
-  if (/就这个|照此办|按这个做|交给你|直接做|开始执行/.test(value)) return 'confirm'
-  if (/[?？]|建议|推荐|先看看|先说/.test(value)) return 'suggest'
+  if (/^(暂停|停一下|停止|先停|别做)/.test(value)) {
+    return 'pause'
+  }
+  if (/^(撤回|取消|算了|不用了)/.test(value)) {
+    return 'cancel'
+  }
+  if (
+    /^(就这个([，, ]*(执行|照刚才的来))?|照此办|按这个做|交给你|直接做|开始执行)[。！!]*$/.test(
+      value
+    )
+  ) {
+    return 'confirm'
+  }
+  if (/[?？]|建议|推荐|先看看|先说/.test(value)) {
+    return 'suggest'
+  }
   return 'clarify'
 }
 
 /** Backward-compatible alias used by the first native screen. */
 export const permissionFromText = explicitPermissionFromText
 
-const runnableStatuses = new Set<BotItemStatus>(['planned', 'needs_you'])
+const runnableStatuses = new Set<BotItemStatus>(['planned'])
 
 export function isPausedOrClosed(
   item: Pick<BotItem, 'status' | 'snoozedUntil'>,
@@ -75,6 +91,24 @@ export function isPausedOrClosed(
 /** Paused, closed, and snoozed items are visible only as exclusions, never execution candidates. */
 export function executableItems(items: readonly BotItem[], now = Date.now()): BotItem[] {
   return items.filter((item) => runnableStatuses.has(item.status) && !isPausedOrClosed(item, now))
+}
+
+export function availableWork(item: BotItem, now = Date.now()) {
+  return (
+    item.status === 'planned' &&
+    !isPausedOrClosed(item, now) &&
+    !item.wait &&
+    !item.waitingAsk &&
+    !item.question &&
+    !item.people?.length &&
+    item.chat.kind === 'home' &&
+    !item.chat.gone &&
+    item.assignee?.kind !== 'owner' &&
+    item.lastActivityAt >= now - 14 * 86400000 &&
+    item.lastActivityAt <= now + 60000 &&
+    !botItemHasOpenWork(item) &&
+    !/(暂停|已搁置|勿启动|勿恢复|已挂起|\bpaused\b)/i.test(item.title)
+  )
 }
 
 export type AssistantEvidence = {
@@ -103,7 +137,9 @@ export function allowedEvidence(items: readonly BotItem[], now = Date.now()): As
 
 export function evidenceText(items: readonly BotItem[], now = Date.now()): string {
   const rows = allowedEvidence(items, now)
-  if (rows.length === 0) return '没有可用的近期开放事项。暂停、关闭或过期事项已排除。'
+  if (rows.length === 0) {
+    return '没有可用的近期开放事项。暂停、关闭或过期事项已排除。'
+  }
   return rows
     .map(
       (item) =>
@@ -136,9 +172,10 @@ export type PortableMemoryInput = {
   feedback?: string[]
 }
 
+const confirmedLabel = 'user-confirmed'
 export const emptyPortableMemory = (): PortableMemory => ({
   version: 2,
-  source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+  source: { kind: 'orca-personal-memory', label: confirmedLabel },
   confirmed_preferences: {},
   temporary_instruction: null,
   project_context: {},
@@ -146,7 +183,9 @@ export const emptyPortableMemory = (): PortableMemory => ({
 })
 
 function safeMap(input: unknown, maxValue: number): Record<string, string> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return {}
+  }
   const safe: Record<string, string> = {}
   for (const [key, value] of Object.entries(input)) {
     if (
@@ -164,7 +203,7 @@ function safeMap(input: unknown, maxValue: number): Record<string, string> {
 export function exportPortableMemory(input: PortableMemoryInput): string {
   const memory: PortableMemory = {
     version: 2,
-    source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+    source: { kind: 'orca-personal-memory', label: confirmedLabel },
     confirmed_preferences: safeMap(input.confirmed_preferences, 200),
     temporary_instruction:
       typeof input.temporary_instruction === 'string' &&
@@ -199,7 +238,9 @@ export function importPortableMemory(raw: string): PortableMemory {
     !source ||
     typeof source !== 'object' ||
     Array.isArray(source) ||
-    (source as Record<string, unknown>).kind !== 'orca-personal-memory'
+    (source as Record<string, unknown>).kind !== 'orca-personal-memory' ||
+    ((source as Record<string, unknown>).label !== undefined &&
+      (source as Record<string, unknown>).label !== 'user-confirmed')
   ) {
     throw new Error('记忆文件版本或来源不受支持')
   }
@@ -221,12 +262,12 @@ export function importPortableMemory(raw: string): PortableMemory {
     throw new Error('反馈字段格式不受支持')
   }
   const feedback = value.feedback.map((item) => item.trim().slice(0, 300)).slice(0, 20)
-  if (Object.keys(confirmed).some((key) => Object.prototype.hasOwnProperty.call(project, key))) {
+  if (Object.keys(confirmed).some((key) => Object.hasOwn(project, key))) {
     throw new Error('确认偏好与项目上下文存在键冲突')
   }
   return {
     version: 2,
-    source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+    source: { kind: 'orca-personal-memory', label: confirmedLabel },
     confirmed_preferences: confirmed,
     temporary_instruction: temporary,
     project_context: project,
@@ -240,4 +281,39 @@ export function modelUnavailableMessage(error: unknown): string {
     return '模型超时，已降级为只读建议。没有创建事项或执行动作。'
   }
   return '模型暂不可用，已保留原对话。没有创建事项或执行动作。'
+}
+export function personalOnly(input: PortableMemory): PortableMemory {
+  return {
+    ...emptyPortableMemory(),
+    confirmed_preferences: safeMap(input.confirmed_preferences, 200)
+  }
+}
+
+export function mergePreferences(current: PortableMemory, raw: string): PortableMemory {
+  if (raw.length > 16384) {
+    throw new Error('偏好文件过大')
+  }
+  const input = importPortableMemory(raw)
+  const source = JSON.parse(raw)
+  if (
+    source.source.label !== 'user-confirmed' ||
+    !source.confirmed_preferences ||
+    Array.isArray(source.confirmed_preferences) ||
+    typeof source.confirmed_preferences !== 'object' ||
+    Object.keys(source.confirmed_preferences).length !==
+      Object.keys(input.confirmed_preferences).length ||
+    input.temporary_instruction ||
+    Object.keys(input.project_context).length ||
+    input.feedback.length
+  ) {
+    throw new Error('仅导入已确认的个人偏好')
+  }
+  const next = personalOnly(current)
+  for (const [key, value] of Object.entries(input.confirmed_preferences)) {
+    if (next.confirmed_preferences[key] && next.confirmed_preferences[key] !== value) {
+      throw new Error('原偏好冲突')
+    }
+    next.confirmed_preferences[key] = value
+  }
+  return next
 }

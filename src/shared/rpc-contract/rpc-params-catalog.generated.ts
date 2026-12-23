@@ -1050,6 +1050,7 @@ import {
   HostedReviewDetectProvider,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
+import { AssistantRequest } from './speech/assistant-call'
 import {
   DictationChunk,
   DictationHandle,
@@ -2516,6 +2517,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'skills.removeInstall': SkillRemoveRequestSchema,
   'skills.share': AgentSkillShareRequestSchema,
   'skills.uploadChunk': SkillUploadChunkRequestSchema,
+  'speech.assistant.plan': AssistantRequest,
   'speech.dictation.cancel': DictationHandle,
   'speech.dictation.chunk': DictationChunk,
   'speech.dictation.finish': DictationHandle,

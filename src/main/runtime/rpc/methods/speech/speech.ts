@@ -1,4 +1,5 @@
-import { defineMethod } from '../../core'
+import { AssistantRequest } from '../../../../../shared/rpc-contract/speech/assistant-call'
+import { defineMethod, type RpcContext } from '../../core'
 import {
   DictationChunk,
   DictationHandle,
@@ -10,7 +11,37 @@ import {
   SpeechSetupRead
 } from '../../../../../shared/rpc-contract/speech/speech-params'
 
+export function requireAssistantPhone({
+  clientId,
+  clientKind,
+  pairedDeviceId,
+  caller
+}: Pick<RpcContext, 'clientId' | 'clientKind' | 'pairedDeviceId' | 'caller'>) {
+  if (
+    !clientId ||
+    !pairedDeviceId ||
+    caller?.kind !== 'paired-device' ||
+    caller.agent ||
+    caller.deviceId !== pairedDeviceId ||
+    clientKind !== 'mobile'
+  ) {
+    throw new Error('assistant_mobile_required')
+  }
+  return pairedDeviceId
+}
+
 export const SPEECH_METHODS = [
+  defineMethod({
+    name: 'speech.assistant.plan',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AssistantRequest,
+    handler: async (params, context) => {
+      const pairedDeviceId = requireAssistantPhone(context)
+      const { planForPhone } = await import('../../../../speech/assistant-planner')
+      return planForPhone(pairedDeviceId, params)
+    }
+  }),
   defineMethod({
     name: 'speech.models.list',
     permission: 'workspace',

@@ -31,7 +31,10 @@ class AudioEngine {
         case audioFormatError
     }
 
-    init() throws {
+    private let assistant: Bool
+
+    init(assistant: Bool = false) throws {
+        self.assistant = assistant
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
             throw AudioEngineError.audioFormatError
         }
@@ -85,7 +88,11 @@ class AudioEngine {
 
         // Recording-only: avoids call-style speaker routing and VoiceProcessingIO start/stop sounds in silent mode.
         do {
-            try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+            if assistant {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            } else {
+                try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+            }
         } catch {
             print("Could not set the audio category: \(error.localizedDescription)")
         }

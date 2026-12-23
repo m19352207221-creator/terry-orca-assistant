@@ -1,3 +1,4 @@
+import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { describe, expect, it } from 'vitest'
 import {
   executableItems,
@@ -10,15 +11,33 @@ import {
   prepareAssistantTurn
 } from './native-assistant-policy'
 
-const item = (status: string, number: number, updatedAt = 1_700_000_000_000) =>
-  ({
-    status,
-    number,
-    uid: 'u' + number,
-    title: '工作 ' + number,
-    updatedAt,
-    snoozedUntil: null
-  }) as never
+const item = (
+  status: BotItem['status'],
+  number: number,
+  updatedAt = 1_700_000_000_000
+): BotItem => ({
+  status,
+  number,
+  uid: 'u' + number,
+  title: '工作 ' + number,
+  updatedAt,
+  snoozedUntil: null,
+  owner: { botId: 'b', name: null },
+  description: null,
+  doneMeans: null,
+  chat: { kind: 'home', id: 'home', title: null },
+  madeBy: null,
+  wait: null,
+  question: null,
+  links: [],
+  closeNote: null,
+  version: 1,
+  lastEventId: 'e1',
+  othersLastEventId: 'e1',
+  createdAt: updatedAt,
+  lastActivityAt: updatedAt,
+  closedAt: null
+})
 
 describe('native assistant policy', () => {
   it('wraps natural language as advice before any execution', () => {
@@ -38,10 +57,11 @@ describe('native assistant policy', () => {
       item('planned', 5),
       item('needs_you', 6)
     ]
-    expect(executableItems(items, 1_700_000_000_000).map((entry) => entry.number)).toEqual([5, 6])
+    expect(executableItems(items, 1_700_000_000_000).map((entry) => entry.number)).toEqual([5])
   })
 
   it('distinguishes advice, confirmation, pause and cancellation', () => {
+    expect(permissionFromText('不要就这个执行')).toBe('clarify')
     expect(permissionFromText('先只给建议')).toBe('suggest')
     expect(permissionFromText('就这个，照刚才的来')).toBe('confirm')
     expect(permissionFromText('先停一下')).toBe('pause')

@@ -1,44 +1,15 @@
-import type { BotItem, BotItemStatus } from '../../../src/shared/bots/bot-items'
+import { translate } from '../i18n/mobile-i18n'
+import type { BotItem } from '../../../src/shared/bots/bot-items'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { commentOnBotItem, readBotItem, setBotItemsStatus } from '../bots/items/bot-item-operations'
 
-export type AssistantModel = {
-  name: string
-  calls: number | 'unknown'
-  cost: 'unknown' | 'none' | 'paid'
-}
-
-export type AssistantPlan = {
-  version: 1
-  revision: number
-  goal: string
-  rationale: string
-  references: Array<{ uid: string; number: number; title: string }>
-  candidate_bot: { id: string; name: string }
-  model: AssistantModel
-  expected_calls: number | 'unknown'
-  expected_cost: 'unknown' | 'none' | 'paid'
-  side_effects: string[]
-  requires_confirmation: true
-}
-
-export type PlanContext = {
-  evidence: readonly {
-    uid: string
-    number: number
-    title: string
-    status: BotItemStatus
-    snoozedUntil: number | null
-    updatedAt: number
-  }[]
-  candidateBot: { id: string; name: string }
-  model: AssistantModel
-  now?: number
-}
-
-export type PlanValidation =
-  | { kind: 'valid'; plan: AssistantPlan }
-  | { kind: 'invalid'; reason: string }
+import type { AssistantPlan, PlanContext, PlanValidation } from './assistant-plan-types'
+export type {
+  AssistantModel,
+  AssistantPlan,
+  PlanContext,
+  PlanValidation
+} from './assistant-plan-types'
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -53,7 +24,9 @@ function shortText(value: unknown, max: number): string | null {
 }
 
 function parseModelPlan(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw !== 'string') return record(raw)
+  if (typeof raw !== 'string') {
+    return record(raw)
+  }
   const fenced = String.fromCharCode(96)
   const trimmed = raw
     .trim()
@@ -71,7 +44,9 @@ function allowedReference(
   context: PlanContext
 ): { uid: string; number: number; title: string } | null {
   const ref = record(value)
-  if (!ref || typeof ref.uid !== 'string') return null
+  if (!ref || typeof ref.uid !== 'string') {
+    return null
+  }
   const found = context.evidence.find((item) => item.uid === ref.uid)
   return found ? { uid: found.uid, number: found.number, title: found.title } : null
 }
@@ -79,7 +54,9 @@ function allowedReference(
 /** Validate the model's structured response against the phone's allow-listed evidence. */
 export function validateAssistantPlan(raw: unknown, context: PlanContext): PlanValidation {
   const value = parseModelPlan(raw)
-  if (!value) return { kind: 'invalid', reason: '模型没有返回可解析的结构化计划' }
+  if (!value) {
+    return { kind: 'invalid', reason: '模型没有返回可解析的结构化计划' }
+  }
   const goal = shortText(value.goal, 500)
   const rationale = shortText(value.rationale, 1_000)
   const refs = Array.isArray(value.references)
@@ -134,7 +111,9 @@ export function validateAssistantPlan(raw: unknown, context: PlanContext): PlanV
       (item.snoozedUntil === null || item.snoozedUntil <= now)
     )
   })
-  if (!executable) return { kind: 'invalid', reason: '计划引用了暂停、关闭或暂时隐藏的事项' }
+  if (!executable) {
+    return { kind: 'invalid', reason: '计划引用了暂停、关闭或暂时隐藏的事项' }
+  }
   return {
     kind: 'valid',
     plan: {
@@ -229,7 +208,9 @@ export function createAssistantService(transport: AssistantTransport): Assistant
     requestId: string
   ): Promise<AssistantReceipt> => {
     const itemUid = plan.references[0]?.uid
-    if (!itemUid) return failedReceipt(requestId, plan, '', '计划没有可执行事项')
+    if (!itemUid) {
+      return failedReceipt(requestId, plan, '', '计划没有可执行事项')
+    }
     if (!confirmation) {
       return failedReceipt(requestId, plan, itemUid, '需要明确确认后才执行')
     }
@@ -329,7 +310,7 @@ export function createOrcaAssistantService(
       const result = await readBotItem(client, uid, { newest: true })
       return result.kind === 'read'
         ? { kind: 'read', value: { item: result.value.item } }
-        : { kind: 'failed', message: '无法读取事项状态' }
+        : { kind: 'failed', message: translate('assistant.readFailed', '无法读取事项状态') }
     }
   })
 }

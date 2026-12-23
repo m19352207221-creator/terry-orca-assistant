@@ -1,428 +1,308 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
-} from 'react-native'
-import {
-  ArrowRight,
-  ChevronLeft,
-  CircleCheck,
-  Download,
-  ShieldCheck,
-  Sparkles,
-  Upload
-} from 'lucide-react-native'
-import {
-  prepareAssistantTurn,
-  type AssistantEvidence,
-  type PortableMemory
-} from './native-assistant-policy'
-import type { AssistantReceipt } from './assistant-service'
-import type { AssistantBridgeResponse } from './assistant-response-bridge'
-
-export type NativeAssistantHomeProps = {
-  available: boolean
-  evidence: readonly AssistantEvidence[]
-  memory: PortableMemory
-  response: AssistantBridgeResponse | null
-  responseHistory: readonly AssistantBridgeResponse[]
-  receipt: AssistantReceipt | null
-  receiptHistory: readonly AssistantReceipt[]
-  onBack: () => void
-  onCancelReceipt: () => void
-  onConfirmPreference: (key: string, value: string) => void
-  onConfirmPlan: () => void
-  onExportMemory: () => void
-  onImportMemory: () => void
-  onOpenChat: (draft: string, requestId: string) => void
-  onPauseReceipt: () => void
-  onRetryReceipt: () => void
-}
-
-const ink = '#182f2c'
-const green = '#115d51'
-const light = '#d4f6d5'
-const muted = '#64746f'
-const border = '#dce7df'
-
-function ActionButton({
-  children,
-  onPress,
-  disabled = false
-}: {
-  children: ReactNode
-  onPress: () => void
-  disabled?: boolean
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.action, { opacity: disabled ? 0.45 : pressed ? 0.72 : 1 }]}
-    >
-      {children}
-    </Pressable>
-  )
-}
-
-export function NativeAssistantHome({
-  available,
-  evidence,
-  memory,
-  response,
-  receipt,
-  receiptHistory,
-  onBack,
-  responseHistory,
-  onCancelReceipt,
-  onConfirmPreference,
-  onConfirmPlan,
-  onExportMemory,
-  onImportMemory,
-  onOpenChat,
-  onPauseReceipt,
-  onRetryReceipt
-}: NativeAssistantHomeProps) {
-  const [text, setText] = useState('')
-  const [preferenceKey, setPreferenceKey] = useState('')
-  const [preferenceValue, setPreferenceValue] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const evidenceBody = useMemo(
-    () =>
-      evidence.length
-        ? evidence
-            .map(
-              (item) =>
-                '- #' +
-                item.number +
-                ' ' +
-                item.title +
-                '（状态 ' +
-                item.status +
-                '，更新时间 ' +
-                new Date(item.updatedAt).toISOString() +
-                '）'
-            )
-            .join('\n')
-        : '没有可用的近期开放事项。暂停、关闭或过期事项已排除。',
-    [evidence]
-  )
-  const submit = () => {
-    setSubmitted(true)
-    const requestId = 'assistant-' + Date.now().toString(36)
-    onOpenChat(prepareAssistantTurn(text, evidenceBody, requestId).draft, requestId)
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { ScrollView, Text, TextInput, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { PLANNER } from '../../../src/shared/rpc-contract/speech/assistant-call'
+import { Button, s } from './assistant-controls'
+import { AssistantPreferences } from './AssistantPreferences'
+import { useAssistantConversation } from './use-assistant-conversation'
+export function NativeAssistantHome() {
+  const t = useMobileTranslation()
+  const labels = {
+    queued: t('assistant.queued', '已投递'),
+    running: t('assistant.running', '事项处理中'),
+    paused: t('assistant.paused', '事项暂停'),
+    failed: t('assistant.failed', '需核对'),
+    succeeded: t('assistant.succeeded', '收到成果'),
+    canceled: t('assistant.canceled', '已取消')
   }
-  const confirmPreference = () => {
-    if (!preferenceKey.trim() || !preferenceValue.trim()) return
-    onConfirmPreference(preferenceKey.trim(), preferenceValue.trim())
-    setPreferenceKey('')
-    setPreferenceValue('')
-  }
-
+  const router = useRouter()
+  const {
+    session,
+    setSession,
+    updating,
+    receipts,
+    busy,
+    running,
+    live,
+    load,
+    deliver,
+    change,
+    openItem,
+    memory,
+    setMemory,
+    showScope,
+    setShowScope,
+    status,
+    setStatus,
+    text,
+    setText,
+    audio,
+    plans,
+    pending,
+    call,
+    prior,
+    latest,
+    inCall,
+    invalidate,
+    authorize
+  } = useAssistantConversation()
+  const disabled = !!pending || busy || updating
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.screen}
+    <ScrollView
+      contentContainerStyle={s.page}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
     >
-      <View style={styles.bar}>
-        <Pressable
-          accessibilityLabel="返回"
-          accessibilityRole="button"
-          onPress={onBack}
-          style={styles.back}
-        >
-          <ChevronLeft size={26} color={ink} />
-        </Pressable>
-        <View style={styles.logo}>
-          <Sparkles size={19} color={light} />
-        </View>
-        <Text style={styles.title}>个人助理</Text>
+      <View style={s.row}>
+        <Button
+          label={t('assistant.back', '‹ 返回')}
+          onPress={() => {
+            call.current?.stop()
+            if (router.canGoBack()) {
+              router.back()
+            } else {
+              router.replace('/')
+            }
+          }}
+        />
+        <Text style={s.small}>{t('assistant.header', 'ORCA / 个人助理')}</Text>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.hero}>
-          <View style={styles.heroLine}>
-            <Sparkles size={18} color={light} />
-            <Text style={styles.kicker}>Orca 原生主聊天</Text>
-          </View>
-          <Text style={styles.heroTitle}>只用一个入口交代工作</Text>
-          <Text style={styles.heroBody}>
-            先给一条基于近期事项的建议。只有你明确说“就这个”或“开始执行”时，主聊天才会继续执行。
+      <Text style={s.title}>
+        {inCall
+          ? audio?.reading
+            ? t('assistant.readback', '读给你听')
+            : audio?.muted
+              ? t('assistant.muted', '已静音')
+              : audio?.state === '通话中'
+                ? t('assistant.listening', '我在听')
+                : t('assistant.connecting', '正在连接…')
+          : t('assistant.greeting', '今天想推进什么？')}
+      </Text>
+      <View style={s.card}>
+        <Text style={s.meta}>
+          {audio?.state ?? t('assistant.voiceOrText', '文字或语音')} ·{' '}
+          {audio?.model || t('assistant.local', '配对电脑本地听写')}
+        </Text>
+        {audio && (
+          <Text style={s.body}>
+            {audio.muted && inCall ? t('assistant.mutePrefix', '已静音 · ') : ''}
+            {audio.note} {audio.turn > 0 ? '第 ' + audio.turn + ' 句' : ''}
           </Text>
-        </View>
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <ShieldCheck size={18} color={green} />
-            <Text style={styles.bold}>本次允许的依据</Text>
-          </View>
-          <Text style={styles.body}>{evidenceBody}</Text>
-          <Text style={styles.hint}>
-            暂停、取消、完成和暂时隐藏的事项已排除。原始内容不会自动发送。
+        )}
+        {audio?.transcript && (
+          <Text selectable style={s.body}>
+            {audio.transcript}
           </Text>
-        </View>
-        <View style={styles.composer}>
-          <TextInput
-            accessibilityLabel="告诉个人助理"
-            multiline
-            onChangeText={(value) => {
-              setText(value)
-              setSubmitted(false)
-            }}
-            placeholder="例如：我只有十分钟，接着上次的事，你建议做什么？"
-            placeholderTextColor="#8b9a94"
-            style={styles.input}
-            value={text}
-          />
-          <ActionButton disabled={!available || submitted} onPress={submit}>
-            <Text style={styles.actionText}>
-              {submitted ? '已交给 Orca 主聊天' : '让主聊天理解'}
-            </Text>
-            <ArrowRight size={18} color={ink} />
-          </ActionButton>
-          {!available && <Text style={styles.hint}>当前没有可用的已配对主聊天，已保持只读。</Text>}
-          <Text style={styles.hint}>
-            模型和执行状态由 Orca 主聊天回显。模型不可用、超时或权限不足时只保留建议，不会静默派工。
-          </Text>
-        </View>
-        {response && (
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <ShieldCheck size={18} color={green} />
-              <Text style={styles.bold}>结构化计划与运行回执</Text>
-            </View>
-            {response.status === 'waiting' && (
-              <Text style={styles.body}>正在等待主聊天返回计划，尚未执行。</Text>
+        )}
+        {inCall ? (
+          <View style={s.row}>
+            <Button
+              label={audio?.muted ? t('assistant.unmute', '取消静音') : t('assistant.mute', '静音')}
+              onPress={() => call.current?.mute()}
+            />
+            {audio?.reading && (
+              <Button
+                primary
+                label={t('assistant.interrupt', '打断，继续说')}
+                onPress={() => call.current?.interrupt()}
+              />
             )}
-            {response.status === 'plan' && (
+            <Button label={t('assistant.end', '挂断')} onPress={() => call.current?.stop()} />
+          </View>
+        ) : (
+          <>
+            <TextInput
+              style={s.input}
+              placeholder={t('assistant.example', '我只有十分钟，建议先做哪件事？')}
+              placeholderTextColor="#6d766e"
+              maxLength={500}
+              value={text}
+              onChangeText={setText}
+              multiline
+            />
+            <View style={s.row}>
+              {!session?.scope.length ? (
+                <Button
+                  primary
+                  label={t('assistant.connect', '连接近期工作')}
+                  disabled={disabled}
+                  onPress={load}
+                />
+              ) : (
+                <>
+                  <Button
+                    primary
+                    label={t('assistant.call', '开始通话')}
+                    disabled={disabled}
+                    onPress={() => authorize(true)}
+                  />
+                  <Button
+                    label={t('assistant.suggest', '给我建议')}
+                    disabled={!text.trim() || disabled}
+                    onPress={() => authorize(false)}
+                  />
+                </>
+              )}
+            </View>
+          </>
+        )}
+        <Text style={s.small}>
+          {PLANNER} {t('assistant.quota', '· 订阅额度，费用未知 · 确认前只读')}
+        </Text>
+        {!!pending && <Text style={s.body}>{pending}</Text>}
+        {!inCall && !!pending && (
+          <Button
+            label={t('assistant.abandon', '放弃本次回复')}
+            onPress={() => {
+              invalidate()
+              setStatus(t('assistant.abandoned', '不再接收此次回复，已发请求可能耗用额度'))
+            }}
+          />
+        )}
+        {!!status && (
+          <Text accessibilityLiveRegion="polite" style={s.meta}>
+            {status}
+          </Text>
+        )}
+      </View>
+      {session && (
+        <View style={s.row}>
+          <Button
+            label={t('assistant.scope', '近期工作 · ') + session.scope.length}
+            onPress={() => setShowScope(!showScope)}
+          />
+          {!inCall && (
+            <Button
+              label={t('assistant.refresh', '重新读取')}
+              disabled={running || disabled}
+              onPress={load}
+            />
+          )}
+        </View>
+      )}
+      {session &&
+        showScope &&
+        session.scope.map(({ item, bot }) => (
+          <Button
+            key={item.uid}
+            disabled={inCall || disabled || running}
+            label={bot + ' · ' + item.title.slice(0, 160) + '  ×'}
+            onPress={() => {
+              invalidate()
+              prior.current = undefined
+              setSession({
+                ...session,
+                scope: session.scope.filter((t) => t.item.uid !== item.uid)
+              })
+            }}
+          />
+        ))}
+      {plans.map((p) => {
+        const r = receipts.find((entry) => entry.requestId === p.requestId)
+        return (
+          <View key={p.requestId} style={s.card}>
+            <Text style={s.meta}>
+              第 {p.revision} {t('assistant.version', '版 ·')} {p.utterance}
+            </Text>
+            <Text selectable style={s.heading}>
+              {p.decision.goal}
+            </Text>
+            <Text selectable style={s.body}>
+              {p.decision.rationale}
+            </Text>
+            {p.target && (
               <>
-                <Text style={styles.body}>模型：{response.modelLabel}</Text>
-                <Text style={styles.body}>目标：{response.plan.goal}</Text>
-                <Text style={styles.body}>理由：{response.plan.rationale}</Text>
-                <Text style={styles.hint}>
-                  引用：{response.evidenceRefs.join(', ') || '无'} · 候选 Bot：
-                  {response.plan.candidate_bot.name} · 调用量：
-                  {String(response.plan.expected_calls)} · 费用：
-                  {response.plan.expected_cost}
+                <Text style={s.small}>
+                  {t('assistant.basis', '依据 ·')} {p.target.item.title} ·{' '}
+                  {new Date(p.target.item.lastActivityAt).toLocaleDateString()}
                 </Text>
-                <Text style={styles.hint}>
-                  副作用：{response.plan.side_effects.join('；') || '无'}
+                <Text style={s.small}>
+                  {t('assistant.candidate', '候选 ·')} {p.target.bot} /{' '}
+                  {p.target.model ?? t('assistant.unresolved', '未明确')}{' '}
+                  {t('assistant.notice', '· 写入一条事项评论并通知 Bot，实际调用与费用未知')}
                 </Text>
-                {!receipt && (
-                  <ActionButton onPress={onConfirmPlan}>
-                    <Text style={styles.actionText}>确认并执行</Text>
-                  </ActionButton>
-                )}
               </>
             )}
-            {(response.status === 'failed' ||
-              response.status === 'parse-failed' ||
-              response.status === 'timeout') && (
-              <Text style={styles.body}>
-                {response.status === 'parse-failed' ? '计划解析失败：' : ''}
-                {response.error}
-              </Text>
-            )}
-            {receipt && (
+            <Text selectable style={s.small}>
+              {p.model} {t('assistant.calls', '· 规划 1 次 ·')} {p.requestId} / {p.hostEventId}
+            </Text>
+            {p.blocked && <Text style={s.meta}>{p.blocked}</Text>}
+            {p === latest.current &&
+              !p.blocked &&
+              !running &&
+              (!r || (r.state === 'failed' && !r.eventId && !r.unknown)) && (
+                <Button
+                  primary
+                  label={
+                    r ? t('assistant.retry', '核对并重试') : t('assistant.approve', '确认委托')
+                  }
+                  disabled={disabled}
+                  onPress={() => deliver(p)}
+                />
+              )}
+            {p === latest.current &&
+              !p.blocked &&
+              live &&
+              live.eventId &&
+              !live.replaces &&
+              live.itemUid === p.target?.item.uid &&
+              live.revision < p.revision && (
+                <Button
+                  primary
+                  label={t('assistant.correct', '确认改口，通知原事项')}
+                  disabled={disabled}
+                  onPress={() => deliver(p, live)}
+                />
+              )}
+            {r && (
               <>
-                <Text style={styles.body}>
-                  状态：{receipt.state} · 模型：{receipt.model} · request：{receipt.requestId}
+                <Text selectable style={s.meta}>
+                  {labels[r.state]} · {r.eventId ?? t('assistant.waiting', '等待事件号')} {r.reason}
                 </Text>
-                <Text style={styles.hint}>
-                  事项：{receipt.itemUid} · 宿主 event：{receipt.eventId ?? '等待回执'}
-                </Text>
-                {receipt.reason && <Text style={styles.hint}>原因：{receipt.reason}</Text>}
-                {(receipt.state === 'queued' || receipt.state === 'running') && (
-                  <View style={styles.memoryActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={onPauseReceipt}
-                      style={styles.memoryButton}
-                    >
-                      <Text style={styles.memoryButtonText}>暂停</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={onCancelReceipt}
-                      style={styles.memoryButton}
-                    >
-                      <Text style={styles.memoryButtonText}>取消</Text>
-                    </Pressable>
+                {r.dispatch && (
+                  <Text selectable style={s.small}>
+                    {t('assistant.itemDispatch', '事项关联派工，归属本次待核对')} · {r.dispatch}
+                  </Text>
+                )}
+                {r.result && (
+                  <Text selectable style={s.body}>
+                    {r.result}
+                  </Text>
+                )}
+                {r.files?.map((f) => (
+                  <Text key={f} selectable style={s.small}>
+                    {t('assistant.file', '事项文件 ·')} {f}
+                  </Text>
+                ))}
+                {r.replacedBy && (
+                  <Text style={s.small}>
+                    {t('assistant.replaced', '已发送新版，以上为改口前的状态')}
+                  </Text>
+                )}
+                {!r.replacedBy && ['queued', 'running'].includes(r.state) && (
+                  <View style={s.row}>
+                    <Button
+                      label={t('assistant.pause', '暂停事项')}
+                      disabled={busy}
+                      onPress={() => change(r, 'waiting')}
+                    />
+                    <Button
+                      label={t('assistant.cancel', '取消事项')}
+                      disabled={busy}
+                      onPress={() => change(r, 'canceled')}
+                    />
                   </View>
                 )}
-                {(receipt.state === 'failed' || receipt.state === 'canceled') && (
-                  <ActionButton onPress={onRetryReceipt}>
-                    <Text style={styles.actionText}>重试</Text>
-                  </ActionButton>
-                )}
+                <Button
+                  label={t('assistant.open', '打开原事项与成果')}
+                  onPress={() => openItem(p)}
+                />
               </>
             )}
-            {receiptHistory.length > 0 && (
-              <Text style={styles.hint}>已保留 {receiptHistory.length} 个旧计划或回执版本。</Text>
-            )}
-            {responseHistory.length > 0 && (
-              <Text style={styles.hint}>已保留 {responseHistory.length} 个旧模型计划版本。</Text>
-            )}
           </View>
-        )}
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <ShieldCheck size={18} color={green} />
-            <Text style={styles.bold}>可移植个人偏好</Text>
-          </View>
-          <Text style={styles.hint}>
-            当前已确认 {Object.keys(memory.confirmed_preferences).length} 条。临时改口不会写入这里。
-          </Text>
-          <TextInput
-            accessibilityLabel="偏好键"
-            onChangeText={setPreferenceKey}
-            placeholder="偏好键，例如 writing.tone"
-            placeholderTextColor="#8b9a94"
-            style={styles.singleInput}
-            value={preferenceKey}
-          />
-          <TextInput
-            accessibilityLabel="偏好内容"
-            onChangeText={setPreferenceValue}
-            placeholder="确认后保存的长期偏好"
-            placeholderTextColor="#8b9a94"
-            style={styles.singleInput}
-            value={preferenceValue}
-          />
-          <ActionButton
-            disabled={!preferenceKey.trim() || !preferenceValue.trim()}
-            onPress={confirmPreference}
-          >
-            <Text style={styles.actionText}>确认并保存偏好</Text>
-          </ActionButton>
-          <View style={styles.memoryActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onExportMemory}
-              style={styles.memoryButton}
-            >
-              <Download size={16} color={green} />
-              <Text style={styles.memoryButtonText}>导出</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onImportMemory}
-              style={styles.memoryButton}
-            >
-              <Upload size={16} color={green} />
-              <Text style={styles.memoryButtonText}>导入并校验</Text>
-            </Pressable>
-          </View>
-        </View>
-        <View style={styles.note}>
-          <CircleCheck size={18} color={green} />
-          <Text style={styles.noteText}>
-            询问“建议什么”只会建议。确认后再说“就这个，照刚才的来”。临时改口不会写入长期记忆。
-          </Text>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        )
+      })}
+      <AssistantPreferences memory={memory} setMemory={setMemory} setStatus={setStatus} />
+    </ScrollView>
   )
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f6f7f4' },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12
-  },
-  back: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
-  logo: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: green,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  title: { color: ink, fontSize: 20, fontWeight: '700' },
-  content: {
-    width: '100%',
-    maxWidth: 600,
-    alignSelf: 'center',
-    padding: 18,
-    gap: 14,
-    paddingBottom: 44
-  },
-  hero: { borderRadius: 22, backgroundColor: '#104b43', padding: 21, gap: 12 },
-  heroLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  kicker: { color: light, fontSize: 14, fontWeight: '600' },
-  heroTitle: { color: 'white', fontSize: 25, lineHeight: 34, fontWeight: '700' },
-  heroBody: { color: '#e2f0e8', fontSize: 15, lineHeight: 24 },
-  card: {
-    gap: 10,
-    padding: 18,
-    backgroundColor: 'white',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: border
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bold: { color: ink, fontSize: 16, fontWeight: '700' },
-  body: { color: ink, fontSize: 15, lineHeight: 23 },
-  composer: {
-    gap: 10,
-    padding: 15,
-    backgroundColor: 'white',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#c9d8ce'
-  },
-  input: {
-    color: ink,
-    fontSize: 16,
-    lineHeight: 24,
-    minHeight: 94,
-    maxHeight: 180,
-    textAlignVertical: 'top',
-    padding: 3
-  },
-  singleInput: {
-    color: ink,
-    fontSize: 15,
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: border,
-    borderRadius: 10,
-    paddingHorizontal: 10
-  },
-  action: {
-    minHeight: 46,
-    borderRadius: 13,
-    backgroundColor: light,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8
-  },
-  actionText: { color: ink, fontSize: 15, fontWeight: '700' },
-  memoryActions: { flexDirection: 'row', gap: 10 },
-  memoryButton: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6
-  },
-  memoryButtonText: { color: green, fontSize: 14, fontWeight: '600' },
-  hint: { color: muted, fontSize: 13, lineHeight: 20 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 4 },
-  noteText: { flex: 1, color: muted, fontSize: 13, lineHeight: 20 }
-})

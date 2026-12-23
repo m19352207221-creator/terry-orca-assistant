@@ -236,6 +236,7 @@ export function commentOnBotItem(
   text: string,
   extra: {
     images?: readonly string[]
+    assistantGuard?: { replaces?: string; version: number; botId: string; model: string }
     requestId?: string
     skills?: readonly BotItemCommentSkill[]
     /** The ask the comment answers; `plain`: it answers none. */
@@ -252,6 +253,7 @@ export function commentOnBotItem(
         item: uid,
         text,
         ...(extra.images?.length ? { images: [...extra.images] } : {}),
+        ...(extra.assistantGuard ? { assistantGuard: extra.assistantGuard } : {}),
         ...(extra.requestId ? { requestId: extra.requestId } : {}),
         ...(extra.skills?.length ? { skills: [...extra.skills] } : {}),
         ...(extra.questionId ? { questionId: extra.questionId } : {}),

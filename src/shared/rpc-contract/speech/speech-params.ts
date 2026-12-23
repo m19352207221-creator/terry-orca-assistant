@@ -34,6 +34,7 @@ export const DictationStart = lazyZodSchema(() =>
   z.object({
     dictationId: requiredString('Missing dictation ID'),
     modelId: OptionalString,
+    assistantLocal: z.literal(true).optional(),
     /** Picks the repo's dictionary terms; older hosts strip it. */
     worktreeId: OptionalString
   })

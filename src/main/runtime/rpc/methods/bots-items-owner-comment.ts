@@ -82,6 +82,22 @@ async function postOwnerComment(
   if (typeof attached === 'number') {
     return attached
   }
+  if (params.assistantGuard) {
+    const bot = runtime.bots.list().find((b) => b.id === item.ownerBotId)
+    if (
+      !bot ||
+      bot.paused ||
+      bot.agent !== 'codex' ||
+      bot.chatSessionId !== item.chatId ||
+      bot.launch?.model !== params.assistantGuard.model ||
+      !params.plain ||
+      !requestId ||
+      hasAttachments ||
+      params.skills?.length
+    ) {
+      throw new Error('assistant_target_changed')
+    }
+  }
   const outcome = await store.ownerComment(
     item.uid,
     attached.text,
@@ -92,7 +108,9 @@ async function postOwnerComment(
     params.questionId === undefined ? undefined : (parseBotItemEventId(params.questionId) ?? -1),
     params.plain === true,
     params.skills,
-    params.skipped
+    params.skipped,
+    undefined,
+    params.assistantGuard
   )
   if (attached.claimed && outcome.eventId !== null) {
     rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)

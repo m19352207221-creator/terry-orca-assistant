@@ -1,3 +1,4 @@
+import { guardAssistantWrite, type AssistantGuard } from './bot-item-assistant-guard'
 // The owner's writes from the panel (desktop or phone): comments, which move a Needs you item to In
 // progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
 // waiting), and any status on any number of items, each
@@ -64,7 +65,8 @@ export class BotItemsOwner extends BotItemsWrites {
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
     skipped: readonly number[] = [],
     /** Strict Slack card answer guard enforced atomically inside this transaction. */
-    slackAnswer?: BotItemSlackAnswerGuard
+    slackAnswer?: BotItemSlackAnswerGuard,
+    assistantGuard?: AssistantGuard
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -83,6 +85,7 @@ export class BotItemsOwner extends BotItemsWrites {
       // The latest ask waits even when a later Needs you comment asks nothing, or an answer moved the
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
+      guardAssistantWrite(this, item, assistantGuard, now, waitingAsk)
       assertBotItemOwnerQuestionTarget(
         this.db,
         item,
