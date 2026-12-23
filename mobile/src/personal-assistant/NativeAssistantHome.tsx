@@ -1,0 +1,227 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native'
+import { ArrowRight, ChevronLeft, CircleCheck, ShieldCheck, Sparkles } from 'lucide-react-native'
+import { prepareAssistantTurn, type AssistantEvidence } from './native-assistant-policy'
+
+export type NativeAssistantHomeProps = {
+  available: boolean
+  evidence: readonly AssistantEvidence[]
+  onBack: () => void
+  onOpenChat: (draft: string) => void
+}
+
+const ink = '#182f2c'
+const green = '#115d51'
+const light = '#d4f6d5'
+const muted = '#64746f'
+const border = '#dce7df'
+
+function ActionButton({
+  children,
+  onPress,
+  disabled = false
+}: {
+  children: ReactNode
+  onPress: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, { opacity: disabled ? 0.45 : pressed ? 0.72 : 1 }]}
+    >
+      {children}
+    </Pressable>
+  )
+}
+
+export function NativeAssistantHome({
+  available,
+  evidence,
+  onBack,
+  onOpenChat
+}: NativeAssistantHomeProps) {
+  const [text, setText] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const evidenceBody = useMemo(
+    () =>
+      evidence.length
+        ? evidence
+            .map(
+              (item) =>
+                '- #' +
+                item.number +
+                ' ' +
+                item.title +
+                '（状态 ' +
+                item.status +
+                '，更新时间 ' +
+                new Date(item.updatedAt).toISOString() +
+                '）'
+            )
+            .join('\n')
+        : '没有可用的近期开放事项。暂停、关闭或过期事项已排除。',
+    [evidence]
+  )
+  const submit = () => {
+    setSubmitted(true)
+    onOpenChat(prepareAssistantTurn(text, evidenceBody).draft)
+  }
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.screen}
+    >
+      <View style={styles.bar}>
+        <Pressable
+          accessibilityLabel="返回"
+          accessibilityRole="button"
+          onPress={onBack}
+          style={styles.back}
+        >
+          <ChevronLeft size={26} color={ink} />
+        </Pressable>
+        <View style={styles.logo}>
+          <Sparkles size={19} color={light} />
+        </View>
+        <Text style={styles.title}>个人助理</Text>
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <View style={styles.hero}>
+          <View style={styles.heroLine}>
+            <Sparkles size={18} color={light} />
+            <Text style={styles.kicker}>Orca 原生主聊天</Text>
+          </View>
+          <Text style={styles.heroTitle}>只用一个入口交代工作</Text>
+          <Text style={styles.heroBody}>
+            先给一条基于近期事项的建议。只有你明确说“就这个”或“开始执行”时，主聊天才会继续执行。
+          </Text>
+        </View>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <ShieldCheck size={18} color={green} />
+            <Text style={styles.bold}>本次允许的依据</Text>
+          </View>
+          <Text style={styles.body}>{evidenceBody}</Text>
+          <Text style={styles.hint}>
+            暂停、取消、完成和暂时隐藏的事项已排除。原始内容不会自动发送。
+          </Text>
+        </View>
+        <View style={styles.composer}>
+          <TextInput
+            accessibilityLabel="告诉个人助理"
+            multiline
+            onChangeText={setText}
+            placeholder="例如：我只有十分钟，接着上次的事，你建议做什么？"
+            placeholderTextColor="#8b9a94"
+            style={styles.input}
+            value={text}
+          />
+          <ActionButton disabled={!available || submitted} onPress={submit}>
+            <Text style={styles.actionText}>
+              {submitted ? '已交给 Orca 主聊天' : '让主聊天理解'}
+            </Text>
+            <ArrowRight size={18} color={ink} />
+          </ActionButton>
+          {!available && <Text style={styles.hint}>当前没有可用的已配对主聊天，已保持只读。</Text>}
+          <Text style={styles.hint}>
+            模型和执行状态由 Orca 主聊天回显。模型不可用、超时或权限不足时只保留建议，不会静默派工。
+          </Text>
+        </View>
+        <View style={styles.note}>
+          <CircleCheck size={18} color={green} />
+          <Text style={styles.noteText}>
+            询问“建议什么”只会建议。确认后再说“就这个，照刚才的来”。临时改口不会写入长期记忆。
+          </Text>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#f6f7f4' },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12
+  },
+  back: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
+  logo: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: green,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  title: { color: ink, fontSize: 20, fontWeight: '700' },
+  content: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    padding: 18,
+    gap: 14,
+    paddingBottom: 44
+  },
+  hero: { borderRadius: 22, backgroundColor: '#104b43', padding: 21, gap: 12 },
+  heroLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  kicker: { color: light, fontSize: 14, fontWeight: '600' },
+  heroTitle: { color: 'white', fontSize: 25, lineHeight: 34, fontWeight: '700' },
+  heroBody: { color: '#e2f0e8', fontSize: 15, lineHeight: 24 },
+  card: {
+    gap: 10,
+    padding: 18,
+    backgroundColor: 'white',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: border
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bold: { color: ink, fontSize: 16, fontWeight: '700' },
+  body: { color: ink, fontSize: 15, lineHeight: 23 },
+  composer: {
+    gap: 10,
+    padding: 15,
+    backgroundColor: 'white',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#c9d8ce'
+  },
+  input: {
+    color: ink,
+    fontSize: 16,
+    lineHeight: 24,
+    minHeight: 94,
+    maxHeight: 180,
+    textAlignVertical: 'top',
+    padding: 3
+  },
+  action: {
+    minHeight: 46,
+    borderRadius: 13,
+    backgroundColor: light,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8
+  },
+  actionText: { color: ink, fontSize: 15, fontWeight: '700' },
+  hint: { color: muted, fontSize: 13, lineHeight: 20 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 4 },
+  noteText: { flex: 1, color: muted, fontSize: 13, lineHeight: 20 }
+})

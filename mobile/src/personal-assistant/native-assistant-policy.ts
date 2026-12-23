@@ -1,0 +1,163 @@
+import type { BotItem, BotItemStatus } from '../../../src/shared/bots/bot-items'
+
+export type AssistantPermission = 'suggest' | 'confirm' | 'pause' | 'cancel' | 'clarify'
+
+/** The model remains the decision surface. This wrapper asks the native chat to reason only over
+ * the evidence passed by the host and to keep a suggestion separate from execution. */
+export function nativeAssistantDraft(text: string, evidence = ''): string {
+  const clean = text.trim()
+  const goal = clean.length > 0 ? clean : '先读取我近期获准的工作事项，给我一条有依据的下一步建议。'
+  const intent = explicitPermissionFromText(goal)
+  const mode =
+    intent === 'confirm'
+      ? '这是一次明确委托。先回显目标、范围和依据，确认没有暂停或过期冲突后再执行一件事。'
+      : '这是询问或含糊表达。只给一条建议和依据，不创建事项、不派工、不修改文件，等待我明确确认。'
+  return [
+    '你是我的统一个人助理。使用真实 Orca 主聊天模型理解我的自然语言，不要要求我选择 Bot 或模型。',
+    mode,
+    '只使用下面这次手机提交和允许的近期事项摘要，不要读取私聊、整份资料、历史对话或个人记忆。',
+    '临时改口只影响当前目标，不写入长期偏好。暂停、取消、模型不可用、权限或成本不足时明确说明并停止。',
+    '请区分事实、建议、需要我决定的冲突和未知缺口，并在执行时回报模型、步骤、状态和成果依据。',
+    evidence ? '\n本次允许的近期事项摘要：\n' + evidence : '',
+    '\n我的话：' + goal
+  ].join('\n')
+}
+
+export type AssistantTurn = {
+  permission: AssistantPermission
+  executionAllowed: boolean
+  draft: string
+}
+
+/** Build a single safe turn before opening the existing Orca chat. No host write happens here. */
+export function prepareAssistantTurn(text: string, evidence = ''): AssistantTurn {
+  const permission = explicitPermissionFromText(text)
+  return {
+    permission,
+    executionAllowed: permission === 'confirm',
+    draft: nativeAssistantDraft(text, evidence)
+  }
+}
+
+/** This conservative gate only recognizes an explicit approval. All other language remains advice. */
+export function explicitPermissionFromText(text: string): AssistantPermission {
+  const value = text.trim()
+  if (/^(暂停|停一下|停止|先停|别做)/.test(value)) return 'pause'
+  if (/^(撤回|取消|算了|不用了)/.test(value)) return 'cancel'
+  if (/就这个|照此办|按这个做|交给你|直接做|开始执行/.test(value)) return 'confirm'
+  if (/[?？]|建议|推荐|先看看|先说/.test(value)) return 'suggest'
+  return 'clarify'
+}
+
+/** Backward-compatible alias used by the first native screen. */
+export const permissionFromText = explicitPermissionFromText
+
+const runnableStatuses = new Set<BotItemStatus>(['planned', 'needs_you'])
+
+export function isPausedOrClosed(
+  item: Pick<BotItem, 'status' | 'snoozedUntil'>,
+  now = Date.now()
+): boolean {
+  return (
+    item.status === 'waiting' ||
+    item.status === 'canceled' ||
+    item.status === 'done' ||
+    (item.snoozedUntil !== null && item.snoozedUntil > now)
+  )
+}
+
+/** Paused, closed, and snoozed items are visible only as exclusions, never execution candidates. */
+export function executableItems(items: readonly BotItem[], now = Date.now()): BotItem[] {
+  return items.filter((item) => runnableStatuses.has(item.status) && !isPausedOrClosed(item, now))
+}
+
+export type AssistantEvidence = {
+  title: string
+  status: BotItemStatus
+  updatedAt: number
+  uid: string
+  number: number
+}
+
+export function allowedEvidence(items: readonly BotItem[], now = Date.now()): AssistantEvidence[] {
+  return items
+    .filter((item) => !isPausedOrClosed(item, now))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 5)
+    .map((item) => ({
+      title: item.title.slice(0, 160),
+      status: item.status,
+      updatedAt: item.updatedAt,
+      uid: item.uid,
+      number: item.number
+    }))
+}
+
+export function evidenceText(items: readonly BotItem[], now = Date.now()): string {
+  const rows = allowedEvidence(items, now)
+  if (rows.length === 0) return '没有可用的近期开放事项。暂停、关闭或过期事项已排除。'
+  return rows
+    .map(
+      (item) =>
+        '- #' +
+        item.number +
+        ' ' +
+        item.title +
+        '（状态 ' +
+        item.status +
+        '，更新时间 ' +
+        new Date(item.updatedAt).toISOString() +
+        '）'
+    )
+    .join('\n')
+}
+
+export type PortableMemory = {
+  version: 1
+  preferences: Record<string, string>
+}
+
+export function exportPortableMemory(preferences: Record<string, string>): string {
+  const safe: Record<string, string> = {}
+  for (const [key, value] of Object.entries(preferences)) {
+    if (/^[a-z][a-z0-9_.-]{0,40}$/.test(key) && value.trim().length > 0 && value.length <= 200) {
+      safe[key] = value
+    }
+  }
+  return JSON.stringify({ version: 1, preferences: safe }, null, 2) + '\n'
+}
+
+export function importPortableMemory(raw: string): PortableMemory {
+  const parsed: unknown = JSON.parse(raw)
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    (parsed as { version?: unknown }).version !== 1 ||
+    typeof (parsed as { preferences?: unknown }).preferences !== 'object' ||
+    (parsed as { preferences?: unknown }).preferences === null ||
+    Array.isArray((parsed as { preferences?: unknown }).preferences)
+  ) {
+    throw new Error('记忆文件格式不受支持')
+  }
+  const preferences = (parsed as { preferences: Record<string, unknown> }).preferences
+  const safe: Record<string, string> = {}
+  for (const [key, value] of Object.entries(preferences)) {
+    if (
+      /^[a-z][a-z0-9_.-]{0,40}$/.test(key) &&
+      typeof value === 'string' &&
+      value.trim().length > 0 &&
+      value.length <= 200
+    ) {
+      safe[key] = value
+    }
+  }
+  return { version: 1, preferences: safe }
+}
+
+export function modelUnavailableMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : ''
+  if (/timeout|timed out|超时/i.test(message)) {
+    return '模型超时，已降级为只读建议。没有创建事项或执行动作。'
+  }
+  return '模型暂不可用，已保留原对话。没有创建事项或执行动作。'
+}

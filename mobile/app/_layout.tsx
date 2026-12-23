@@ -298,6 +298,7 @@ export default function RootLayout() {
                       name="mobile-onboarding"
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
+                    <Stack.Screen name="personal-assistant" options={{ headerShown: false }} />
                     <Stack.Screen name="settings" options={{ headerShown: false }} />
                     <Stack.Screen name="host-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />

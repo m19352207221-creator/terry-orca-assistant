@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react-native'
+import { Settings, Sparkles } from 'lucide-react-native'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
@@ -64,11 +64,20 @@ export function MobileHomeFeedTab(
       title={title}
       tabTitle={tabTitle}
       trailing={
-        <NavBarButton
-          icon={Settings}
-          accessibilityLabel={t('common.settings', 'Settings')}
-          onPress={props.onOpenSettings}
-        />
+        <>
+          {data.connectedHosts.length > 0 && (
+            <NavBarButton
+              icon={Sparkles}
+              accessibilityLabel="个人助理"
+              onPress={() => data.router.push('/personal-assistant')}
+            />
+          )}
+          <NavBarButton
+            icon={Settings}
+            accessibilityLabel={t('common.settings', 'Settings')}
+            onPress={props.onOpenSettings}
+          />
+        </>
       }
     />
   )

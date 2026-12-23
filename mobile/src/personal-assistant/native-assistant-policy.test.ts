@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import {
+  executableItems,
+  evidenceText,
+  exportPortableMemory,
+  importPortableMemory,
+  modelUnavailableMessage,
+  nativeAssistantDraft,
+  permissionFromText,
+  prepareAssistantTurn
+} from './native-assistant-policy'
+
+const item = (status: string, number: number, updatedAt = 1_700_000_000_000) =>
+  ({
+    status,
+    number,
+    uid: 'u' + number,
+    title: '工作 ' + number,
+    updatedAt,
+    snoozedUntil: null
+  }) as never
+
+describe('native assistant policy', () => {
+  it('wraps natural language as advice before any execution', () => {
+    const draft = nativeAssistantDraft('我只有十分钟，接着上次的事，你建议做什么？')
+    expect(draft).toContain('我只有十分钟')
+    expect(draft).toContain('只给一条建议')
+    expect(draft).toContain('不创建事项')
+  })
+
+  it('keeps paused, closed, and snoozed items out of execution', () => {
+    const items = [
+      item('waiting', 1),
+      item('canceled', 2),
+      item('done', 3),
+      { ...item('planned', 4), snoozedUntil: 1_800_000_000_000 },
+      item('planned', 5),
+      item('needs_you', 6)
+    ]
+    expect(executableItems(items, 1_700_000_000_000).map((entry) => entry.number)).toEqual([5, 6])
+  })
+
+  it('distinguishes advice, confirmation, pause and cancellation', () => {
+    expect(permissionFromText('先只给建议')).toBe('suggest')
+    expect(permissionFromText('就这个，照刚才的来')).toBe('confirm')
+    expect(permissionFromText('先停一下')).toBe('pause')
+    expect(permissionFromText('算了，撤回')).toBe('cancel')
+    expect(permissionFromText('不要前三秒')).toBe('clarify')
+    expect(prepareAssistantTurn('我建议先看看', '').executionAllowed).toBe(false)
+    expect(prepareAssistantTurn('就这个，照刚才的来', '').executionAllowed).toBe(true)
+  })
+
+  it('shows real evidence and excludes paused work', () => {
+    const text = evidenceText([item('waiting', 1), item('planned', 2)])
+    expect(text).toContain('#2 工作 2')
+    expect(text).not.toContain('#1 工作 1')
+  })
+
+  it('exports and imports portable memory without task history', () => {
+    const raw = exportPortableMemory({ 'personal.one': '只提一件事', 'bad key': 'x' })
+    expect(importPortableMemory(raw)).toEqual({
+      version: 1,
+      preferences: { 'personal.one': '只提一件事' }
+    })
+    expect(raw).not.toContain('事项')
+  })
+
+  it('drops unsafe memory keys and rejects unsupported versions', () => {
+    expect(
+      importPortableMemory('{"version":1,"preferences":{"bad key":"x","eval.one":"短"}}')
+    ).toEqual({
+      version: 1,
+      preferences: { 'eval.one': '短' }
+    })
+    expect(() => importPortableMemory('{"version":2,"preferences":{}}')).toThrow()
+    expect(() => importPortableMemory('{"version":1,"preferences":[]}')).toThrow()
+  })
+
+  it('degrades model timeout without execution', () => {
+    expect(modelUnavailableMessage(new Error('request timeout'))).toContain('只读建议')
+    expect(modelUnavailableMessage(new Error('offline'))).toContain('没有创建事项')
+  })
+})
