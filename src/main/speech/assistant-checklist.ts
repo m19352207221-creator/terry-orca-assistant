@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { checklistWindow, selectCriteria } from '../../shared/bots/checklist-window'
 import { availableWork } from '../../shared/bots/assistant-work'
 import {
   AssistantReply,
@@ -24,6 +25,7 @@ type Entry = {
   title: string
   updated: number
   goal: string
+  window: ReturnType<typeof checklistWindow>
   until: number
   pending?: Promise<ChecklistArtifact>
 }
@@ -68,6 +70,7 @@ function retain(device: string, request: AssistantRequestData, response: Assista
     requestId: request.requestId,
     hostEventId: reply.hostEventId,
     goal: reply.decision.goal,
+    window: checklistWindow(request.utterance, reply.decision.goal),
     ref: evidence.ref,
     title: evidence.title,
     updated: evidence.updated,
@@ -134,7 +137,7 @@ function clean(text: string) {
     .trim()
 }
 function compile(entry: Entry, criteria: string | null) {
-  const rows = Array.from(
+  const unique = Array.from(
     new Set(
       (criteria ?? '')
         .split(/[\n\r；;]+/)
@@ -146,16 +149,16 @@ function compile(entry: Entry, criteria: string | null) {
         .filter(Boolean)
     )
   )
-  if (!rows.length || rows.length > 100) {
+  if (!unique.length || unique.length > 100) {
     throw new Error('assistant_missing_criteria')
   }
+  const { rows, scope } = selectCriteria(unique, entry.window)
   const content = [
     `验收清单 · ${clean(entry.title)}`,
     `本次目标  ${clean(entry.goal)}`,
-    `来源  ${entry.ref} · 事项版本 ${entry.version} · ${new Date(entry.updated)
-      .toISOString()
-      .slice(0, 10)}`,
-    '以下为原事项全部验收条件，逐条检查后再勾选。未验证的条目请留空。',
+    `来源  ${entry.ref} · 事项版本 ${entry.version} · ${new Date(entry.updated).toLocaleDateString('sv-SE')}`,
+    scope,
+    '逐条检查后再勾选。未验证的条目请留空。',
     '',
     ...rows.map((line, i) => `☐ ${i + 1}. ${line}\n    实测记录  ____________________`),
     '',

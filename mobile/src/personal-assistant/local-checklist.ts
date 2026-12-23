@@ -1,3 +1,4 @@
+import { checklistWindow } from '../../../src/shared/bots/checklist-window'
 import { sha256 } from '@noble/hashes/sha256'
 import {
   ChecklistConfirm,
@@ -78,4 +79,35 @@ export async function fetchChecklist(
     artifact: result,
     result: result.content
   }
+}
+
+export function localChecklistConfirmation(p: Proposal) {
+  const window = checklistWindow(p.utterance, p.decision.goal)
+  if (!p.target || window === 'unsupported') {
+    return null
+  }
+  const range =
+    window === null
+      ? '全部验收条件'
+      : '开头 ' + window + ' 秒内有明确时间依据的验收条件，略过其他条目'
+  return (
+    '读取「' +
+    p.target.item.title +
+    '」当前版本，整理' +
+    range +
+    '。生成临时文本文件并送回这里。不会改事项、唤起 Bot 或调用模型。'
+  )
+}
+
+export function checklistFailure(error: unknown) {
+  if (/unsupported_scope/.test(String(error))) {
+    return '没有能明确落在本次时间范围内的验收条件，未生成文件。'
+  }
+  if (/missing_criteria/.test(String(error))) {
+    return '事项未设验收条件或条目过多，未生成文件。'
+  }
+  if (/changed/.test(String(error))) {
+    return '计划过期或事项已变化，请重新读取。'
+  }
+  return '未能核对文件，请检查电脑版本、权限和连接。可重试同一请求。'
 }

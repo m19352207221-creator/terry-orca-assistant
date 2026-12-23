@@ -53,7 +53,10 @@ export async function pairedChecklist(audio: (method: string, data: unknown) => 
         '定格开头和第 3 秒，放大核对样品标记，两处均清晰才通过',
         '回放开头 3 秒，逐帧核对拍板声与合板时刻，相差不超过 1 帧才通过',
         criterion,
-        criterion
+        criterion,
+        '在第 3.2 秒检查转场亮度，确认压暗幅度',
+        '核对第 2 秒与第 5 秒的背景颜色，确认调色连续',
+        '检查包装文案是否与说明书一致'
       ].join('；')
     },
     { kind: 'bot', botId: bot.id, chatId: bot.chatSessionId }
@@ -89,6 +92,7 @@ export async function pairedChecklist(audio: (method: string, data: unknown) => 
     botItems: { store: () => store, views }
   } as unknown as RpcContext['runtime']
   const methods: string[] = []
+  const businessChannels = new Set<E2EEChannel>()
   let authenticated = 0
   const errors: string[] = []
   server.on('connection', (socket) => {
@@ -124,6 +128,7 @@ export async function pairedChecklist(audio: (method: string, data: unknown) => 
       if (method === 'status.get') {
         return { runtimeId: 'fixture', capabilities: [] }
       }
+      businessChannels.add(channel)
       methods.push(method)
       const context: RpcContext = {
         runtime,
@@ -192,6 +197,7 @@ export async function pairedChecklist(audio: (method: string, data: unknown) => 
     store,
     target,
     credentialCount: () => authenticated,
+    businessChannels: () => businessChannels.size,
     probe: () => sendRemoteRuntimeRequestOnSocket(connection, 'status.get', {}, 3000),
     async close() {
       transport.close()

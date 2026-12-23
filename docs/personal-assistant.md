@@ -50,8 +50,11 @@ callers, missing criteria, stale plans and paused or changed items.
 
 The host uses the approved item's complete acceptance criteria (doneMeans).
 It splits lines and semicolon-delimited criteria, removes duplicates and numbers
-the checks. The proposed goal is shown separately. The tool never judges whether
-a criterion passed or silently filters the criteria based on a spoken revision.
+the checks. For a bounded opening in seconds, the paired tool checks the requested
+and proposed time limits and excludes conditions with later or unclear timing.
+The confirmation shows the scope, and the file reports how many unique conditions
+were omitted. Unsupported time ranges or no matching criteria produce no file.
+The tool does not inspect video or decide whether any check passed.
 The local item ID and version travel only over the paired link, outside the model
 input. The host reads back the UTF-8 file, returns its bytes as text and a SHA-256
 digest, then removes the temporary directory. Repeat confirmations share the same
