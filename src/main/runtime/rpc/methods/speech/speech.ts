@@ -1,4 +1,7 @@
-import { AssistantRequest } from '../../../../../shared/rpc-contract/speech/assistant-call'
+import {
+  AssistantRequest,
+  ChecklistConfirm
+} from '../../../../../shared/rpc-contract/speech/assistant-call'
 import { defineMethod, type RpcContext } from '../../core'
 import {
   DictationChunk,
@@ -39,7 +42,19 @@ export const SPEECH_METHODS = [
     handler: async (params, context) => {
       const pairedDeviceId = requireAssistantPhone(context)
       const { planForPhone } = await import('../../../../speech/assistant-planner')
-      return planForPhone(pairedDeviceId, params)
+      const { prepareChecklist } = await import('../../../../speech/assistant-checklist')
+      return prepareChecklist(pairedDeviceId, params, () => planForPhone(pairedDeviceId, params))
+    }
+  }),
+  defineMethod({
+    name: 'speech.assistant.checklist',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ChecklistConfirm,
+    handler: async (params, context) => {
+      const device = requireAssistantPhone(context)
+      const { makeChecklist } = await import('../../../../speech/assistant-checklist')
+      return makeChecklist(device, params, context)
     }
   }),
   defineMethod({

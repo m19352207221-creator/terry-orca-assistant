@@ -21,7 +21,14 @@ export const AssistantRequest = lazyZodSchema(() =>
     previous: z.strictObject({ ref, goal: line(180) }).nullable(),
     style: z.enum(['先说结论', '先给动作', '简短']).nullable(),
     evidence: z
-      .array(z.strictObject({ ref, title: line(160), updated: z.number().int().positive() }))
+      .array(
+        z.strictObject({
+          ref,
+          title: line(160),
+          updated: z.number().int().positive(),
+          local: z.strictObject({ uid: line(160), version: z.number().int().positive() }).optional()
+        })
+      )
       .min(1)
       .max(5)
   })
@@ -56,3 +63,26 @@ export const AssistantReply = lazyZodSchema(() =>
   })
 )
 export type AssistantReplyData = z.infer<typeof AssistantReply>
+export const ChecklistConfirm = lazyZodSchema(() =>
+  z.strictObject({
+    requestId: id,
+    hostEventId: line(160),
+    uid: line(160),
+    version: z.number().int().positive(),
+    consent: z.literal('local-acceptance-file')
+  })
+)
+export const ChecklistFile = lazyZodSchema(() =>
+  z.strictObject({
+    requestId: id,
+    hostEventId: line(160),
+    uid: line(160),
+    version: z.number().int().positive(),
+    name: z.string().regex(/^checklist-[a-f0-9]{32}\.txt$/),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    content: z.string().min(1).max(32768),
+    rows: z.number().int().min(1).max(100)
+  })
+)
+export type ChecklistArtifact = z.infer<typeof ChecklistFile>
+export type ChecklistApproval = z.infer<typeof ChecklistConfirm>

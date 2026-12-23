@@ -1,3 +1,4 @@
+import { ChecklistExport } from './ChecklistExport'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -26,6 +27,7 @@ export function NativeAssistantHome() {
     live,
     load,
     deliver,
+    checklist,
     change,
     openItem,
     memory,
@@ -219,20 +221,32 @@ export function NativeAssistantHome() {
                 <Text style={s.small}>
                   {t('assistant.candidate', '候选 ·')} {p.target.bot} /{' '}
                   {p.target.model ?? t('assistant.unresolved', '未明确')}{' '}
-                  {t('assistant.notice', '· 写入一条事项评论并通知 Bot，实际调用与费用未知')}
+                  {t('assistant.notice', '· 仅选委托时写入事项并通知 Bot，调用及费用未知')}
                 </Text>
               </>
             )}
             <Text selectable style={s.small}>
               {p.model} {t('assistant.calls', '· 规划 1 次 ·')} {p.requestId} / {p.hostEventId}
             </Text>
+            {p === latest.current &&
+              !p.blocked &&
+              !running &&
+              !r &&
+              p.decision.action === 'checklist' && (
+                <Button
+                  primary
+                  disabled={disabled}
+                  label={t('assistant.compileLocal', '本机生成验收清单 · 不派工')}
+                  onPress={() => checklist(p)}
+                />
+              )}
             {p.blocked && <Text style={s.meta}>{p.blocked}</Text>}
             {p === latest.current &&
               !p.blocked &&
               !running &&
               (!r || (r.state === 'failed' && !r.eventId && !r.unknown)) && (
                 <Button
-                  primary
+                  primary={p.decision.action !== 'checklist'}
                   label={
                     r ? t('assistant.retry', '核对并重试') : t('assistant.approve', '确认委托')
                   }
@@ -257,8 +271,13 @@ export function NativeAssistantHome() {
             {r && (
               <>
                 <Text selectable style={s.meta}>
-                  {labels[r.state]} · {r.eventId ?? t('assistant.waiting', '等待事件号')} {r.reason}
+                  {labels[r.state]} ·{' '}
+                  {r.artifact
+                    ? t('assistant.localReceipt', '本机工具 · 文件已校验')
+                    : (r.eventId ?? t('assistant.waiting', '等待事件号'))}{' '}
+                  {r.reason}
                 </Text>
+                {r.artifact && <ChecklistExport file={r.artifact} notice={setStatus} />}
                 {r.dispatch && (
                   <Text selectable style={s.small}>
                     {t('assistant.itemDispatch', '事项关联派工，归属本次待核对')} · {r.dispatch}

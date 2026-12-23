@@ -39,6 +39,26 @@ A plain text request and a spoken turn share the same planner and confirmation s
    import it on another device. Verify the source, conflict refusal and that
    no transcript, temporary goal or work item appears in the export.
 
+## Local acceptance checklist
+
+A checklist proposal now offers 本机生成验收清单. Confirm once to use the
+paired computer's local tool. This option never sends mail, changes the item,
+wakes a Bot or invokes a second model. The separate Bot option still writes
+an owner comment. The local tool is available to a directly paired owner phone,
+with both endpoints built from this revision. It refuses shared or delegated
+callers, missing criteria, stale plans and paused or changed items.
+
+The host uses the approved item's complete acceptance criteria (doneMeans).
+It splits lines and semicolon-delimited criteria, removes duplicates and numbers
+the checks. The proposed goal is shown separately. The tool never judges whether
+a criterion passed or silently filters the criteria based on a spoken revision.
+The local item ID and version travel only over the paired link, outside the model
+input. The host reads back the UTF-8 file, returns its bytes as text and a SHA-256
+digest, then removes the temporary directory. Repeat confirmations share the same
+generation for the current device and plan, up to five minutes. The mobile service
+checks the request, host event, item, version and digest before accepting the result.
+Use 保存清单文件 to save a copy from the native share sheet.
+
 ## Boundaries
 
 - The phone requests scoped item summaries from up to five eligible local Home rooms
@@ -105,8 +125,19 @@ pnpm tc:node
 pnpm --dir mobile typecheck
 pnpm --dir mobile typecheck:tests
 pnpm exec bun check -p src/assistant-tests/tsconfig.json
-mobile/node_modules/.bin/vitest run mobile/src/personal-assistant src/main/speech/assistant-planner.test.ts src/assistant-tests/assistant-loopback.test.ts src/main/runtime/speech --maxWorkers=2
+mobile/node_modules/.bin/vitest run mobile/src/personal-assistant src/main/speech/assistant-planner.test.ts src/assistant-tests src/main/runtime/speech --maxWorkers=2
 ```
+
+The checklist test uses the actual paired RPC handlers for plan retention and file
+generation, an isolated in-memory item store and a replay of the two synthetic
+planning decisions. By default the recognizer is a fixture. To test offline
+recognition, set ORCA_ASSISTANT_TEST_SYNTHETIC to a dedicated writable directory
+with two synthetic mono 16 kHz PCM16 WAVs named assistant-synthetic-1.wav and
+assistant-synthetic-2.wav. Use a first sentence ending in 不要执行 and a second
+asking for a checklist of the 前三秒. Set ORCA_ASSISTANT_TEST_MODELS to the local
+speech model root with SenseVoiceSmall Q8_0 and Silero VAD 6.2 installed. Run the
+same test to save the received file and a diagnostic JSON beside the synthetic inputs.
+Never supply private audio. No external model or real Bot runs in either mode.
 
 The transport integration test connects Orca's Node shared-control client and
 desktop E2EE v2 channel over a real WebSocket bound only to IPv4 loopback.

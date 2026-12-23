@@ -1295,6 +1295,7 @@
     "skills.removeInstall",
     "skills.share",
     "skills.uploadChunk",
+    "speech.assistant.checklist",
     "speech.assistant.plan",
     "speech.dictation.cancel",
     "speech.dictation.chunk",

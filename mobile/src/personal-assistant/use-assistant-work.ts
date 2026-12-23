@@ -1,3 +1,4 @@
+import { fetchChecklist } from './local-checklist'
 import { useState, useEffect, useRef, type RefObject } from 'react'
 import { useMobileHomeData } from '../home/use-mobile-home-data'
 import type { HomeBotRow } from '../home/bots/home-bot-rows'
@@ -168,6 +169,52 @@ export function useAssistantWork({
       }
     )
   }
+  function checklist(p: Proposal) {
+    if (!session || !p.target || running || writing.current || p !== latest.current) {
+      return
+    }
+    const target = p.target
+    const token = generation.current
+    const current = () =>
+      token === generation.current && p === latest.current && session.eligible(target)
+    ask(
+      '在配对电脑整理验收清单？',
+      '只读取「' +
+        target.item.title +
+        '」当前版本的全部验收条件，去重、编号，生成临时文本文件并送回这里。不会改事项、唤起 Bot 或调用模型。',
+      '确认生成',
+      () => {
+        if (writing.current || !current()) {
+          return
+        }
+        writing.current = true
+        setBusy(true)
+        setStatus('本机工具正在读取验收条件并校验文件…')
+        void fetchChecklist(session.client, p, true, current)
+          .then((r) => {
+            if (current()) {
+              store(r)
+              setStatus('已取回验收清单 · 文件校验通过 · 未调用额外模型')
+            }
+          })
+          .catch((error: unknown) => {
+            if (token === generation.current) {
+              setStatus(
+                /missing_criteria/.test(String(error))
+                  ? '事项未设验收条件或条目过多，未生成文件。'
+                  : /changed/.test(String(error))
+                    ? '计划过期或事项已变化，请重新读取。'
+                    : '未能核对文件，请检查电脑版本、权限和连接。可重试同一请求。'
+              )
+            }
+          })
+          .finally(() => {
+            writing.current = false
+            setBusy(false)
+          })
+      }
+    )
+  }
   function deliver(p: Proposal, replaces?: Receipt) {
     if (!session || !p.target || p !== latest.current || p.blocked || writing.current) {
       return
@@ -244,6 +291,7 @@ export function useAssistantWork({
     live,
     load,
     deliver,
+    checklist,
     change,
     openItem
   }

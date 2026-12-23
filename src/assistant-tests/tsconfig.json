@@ -1,5 +1,5 @@
 {
   "extends": "../../config/tsconfig.node.json",
   "compilerOptions": { "composite": false, "noEmit": true },
-  "include": ["assistant-loopback.test.ts", "../types/**/*"]
+  "include": ["*.test.ts", "../types/**/*"]
 }

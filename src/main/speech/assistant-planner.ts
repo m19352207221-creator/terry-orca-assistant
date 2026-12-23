@@ -201,7 +201,8 @@ async function infer(request: AssistantRequestData): Promise<AssistantReplyData>
           const text = JSON.stringify({
             utterance,
             evidence: evidence.map((e) => ({
-              ...e,
+              ref: e.ref,
+              title: e.title,
               updated: new Date(e.updated).toLocaleDateString('sv-SE')
             })),
             previous,

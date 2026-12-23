@@ -1,8 +1,4 @@
-import {
-  botItemHasOpenWork,
-  type BotItem,
-  type BotItemStatus
-} from '../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemStatus } from '../../../src/shared/bots/bot-items'
 
 export type AssistantPermission = 'suggest' | 'confirm' | 'pause' | 'cancel' | 'clarify'
 
@@ -93,23 +89,7 @@ export function executableItems(items: readonly BotItem[], now = Date.now()): Bo
   return items.filter((item) => runnableStatuses.has(item.status) && !isPausedOrClosed(item, now))
 }
 
-export function availableWork(item: BotItem, now = Date.now()) {
-  return (
-    item.status === 'planned' &&
-    !isPausedOrClosed(item, now) &&
-    !item.wait &&
-    !item.waitingAsk &&
-    !item.question &&
-    !item.people?.length &&
-    item.chat.kind === 'home' &&
-    !item.chat.gone &&
-    item.assignee?.kind !== 'owner' &&
-    item.lastActivityAt >= now - 14 * 86400000 &&
-    item.lastActivityAt <= now + 60000 &&
-    !botItemHasOpenWork(item) &&
-    !/(暂停|已搁置|勿启动|勿恢复|已挂起|\bpaused\b)/i.test(item.title)
-  )
-}
+export { availableWork } from '../../../src/shared/bots/assistant-work'
 
 export type AssistantEvidence = {
   title: string

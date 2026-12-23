@@ -42,6 +42,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'speech.dictation.chunk',
   'speech.dictation.finish',
   'speech.dictation.setup',
+  'speech.assistant.checklist',
   'speech.assistant.plan',
   'speech.dictation.start',
   'speech.models.delete',

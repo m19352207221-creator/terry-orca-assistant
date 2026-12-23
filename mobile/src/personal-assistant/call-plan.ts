@@ -1,5 +1,6 @@
 import {
   AssistantReply,
+  type ChecklistArtifact,
   AssistantRequest,
   type AssistantReplyData,
   type AssistantRequestData
@@ -33,6 +34,7 @@ export type Proposal = AssistantReplyData & {
 export type Receipt = AssistantReceipt & {
   result?: string
   files?: string[]
+  artifact?: ChecklistArtifact
   dispatch?: string
   unknown?: boolean
   replacedBy?: string
@@ -90,6 +92,7 @@ export function plannerInput(
   const evidence = scope.map(({ item }, index) => ({
     ref: refs[index],
     updated: item.lastActivityAt,
+    local: { uid: item.uid, version: item.version },
     title: item.title.slice(0, 160)
   }))
   const previous = prior?.target && scope.findIndex((t) => t.item.uid === prior.target?.item.uid)
