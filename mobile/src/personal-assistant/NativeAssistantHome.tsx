@@ -9,13 +9,29 @@ import {
   TextInput,
   View
 } from 'react-native'
-import { ArrowRight, ChevronLeft, CircleCheck, ShieldCheck, Sparkles } from 'lucide-react-native'
-import { prepareAssistantTurn, type AssistantEvidence } from './native-assistant-policy'
+import {
+  ArrowRight,
+  ChevronLeft,
+  CircleCheck,
+  Download,
+  ShieldCheck,
+  Sparkles,
+  Upload
+} from 'lucide-react-native'
+import {
+  prepareAssistantTurn,
+  type AssistantEvidence,
+  type PortableMemory
+} from './native-assistant-policy'
 
 export type NativeAssistantHomeProps = {
   available: boolean
   evidence: readonly AssistantEvidence[]
+  memory: PortableMemory
   onBack: () => void
+  onConfirmPreference: (key: string, value: string) => void
+  onExportMemory: () => void
+  onImportMemory: () => void
   onOpenChat: (draft: string) => void
 }
 
@@ -49,10 +65,16 @@ function ActionButton({
 export function NativeAssistantHome({
   available,
   evidence,
+  memory,
   onBack,
+  onConfirmPreference,
+  onExportMemory,
+  onImportMemory,
   onOpenChat
 }: NativeAssistantHomeProps) {
   const [text, setText] = useState('')
+  const [preferenceKey, setPreferenceKey] = useState('')
+  const [preferenceValue, setPreferenceValue] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const evidenceBody = useMemo(
     () =>
@@ -77,6 +99,12 @@ export function NativeAssistantHome({
   const submit = () => {
     setSubmitted(true)
     onOpenChat(prepareAssistantTurn(text, evidenceBody).draft)
+  }
+  const confirmPreference = () => {
+    if (!preferenceKey.trim() || !preferenceValue.trim()) return
+    onConfirmPreference(preferenceKey.trim(), preferenceValue.trim())
+    setPreferenceKey('')
+    setPreferenceValue('')
   }
 
   return (
@@ -139,6 +167,55 @@ export function NativeAssistantHome({
           <Text style={styles.hint}>
             模型和执行状态由 Orca 主聊天回显。模型不可用、超时或权限不足时只保留建议，不会静默派工。
           </Text>
+        </View>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <ShieldCheck size={18} color={green} />
+            <Text style={styles.bold}>可移植个人偏好</Text>
+          </View>
+          <Text style={styles.hint}>
+            当前已确认 {Object.keys(memory.confirmed_preferences).length} 条。临时改口不会写入这里。
+          </Text>
+          <TextInput
+            accessibilityLabel="偏好键"
+            onChangeText={setPreferenceKey}
+            placeholder="偏好键，例如 writing.tone"
+            placeholderTextColor="#8b9a94"
+            style={styles.singleInput}
+            value={preferenceKey}
+          />
+          <TextInput
+            accessibilityLabel="偏好内容"
+            onChangeText={setPreferenceValue}
+            placeholder="确认后保存的长期偏好"
+            placeholderTextColor="#8b9a94"
+            style={styles.singleInput}
+            value={preferenceValue}
+          />
+          <ActionButton
+            disabled={!preferenceKey.trim() || !preferenceValue.trim()}
+            onPress={confirmPreference}
+          >
+            <Text style={styles.actionText}>确认并保存偏好</Text>
+          </ActionButton>
+          <View style={styles.memoryActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onExportMemory}
+              style={styles.memoryButton}
+            >
+              <Download size={16} color={green} />
+              <Text style={styles.memoryButtonText}>导出</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onImportMemory}
+              style={styles.memoryButton}
+            >
+              <Upload size={16} color={green} />
+              <Text style={styles.memoryButtonText}>导入并校验</Text>
+            </Pressable>
+          </View>
         </View>
         <View style={styles.note}>
           <CircleCheck size={18} color={green} />
@@ -211,6 +288,15 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     padding: 3
   },
+  singleInput: {
+    color: ink,
+    fontSize: 15,
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: border,
+    borderRadius: 10,
+    paddingHorizontal: 10
+  },
   action: {
     minHeight: 46,
     borderRadius: 13,
@@ -221,6 +307,19 @@ const styles = StyleSheet.create({
     gap: 8
   },
   actionText: { color: ink, fontSize: 15, fontWeight: '700' },
+  memoryActions: { flexDirection: 'row', gap: 10 },
+  memoryButton: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6
+  },
+  memoryButtonText: { color: green, fontSize: 14, fontWeight: '600' },
   hint: { color: muted, fontSize: 13, lineHeight: 20 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 4 },
   noteText: { flex: 1, color: muted, fontSize: 13, lineHeight: 20 }

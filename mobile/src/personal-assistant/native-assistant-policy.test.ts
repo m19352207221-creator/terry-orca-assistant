@@ -26,6 +26,7 @@ describe('native assistant policy', () => {
     expect(draft).toContain('我只有十分钟')
     expect(draft).toContain('只给一条建议')
     expect(draft).toContain('不创建事项')
+    expect(draft).toContain('requires_confirmation')
   })
 
   it('keeps paused, closed, and snoozed items out of execution', () => {
@@ -57,23 +58,42 @@ describe('native assistant policy', () => {
   })
 
   it('exports and imports portable memory without task history', () => {
-    const raw = exportPortableMemory({ 'personal.one': '只提一件事', 'bad key': 'x' })
+    const raw = exportPortableMemory({
+      confirmed_preferences: { 'personal.one': '只提一件事', 'bad key': 'x' },
+      temporary_instruction: '改口只影响当前',
+      project_context: { project: '拍摄' },
+      feedback: ['确认后再执行']
+    })
     expect(importPortableMemory(raw)).toEqual({
-      version: 1,
-      preferences: { 'personal.one': '只提一件事' }
+      version: 2,
+      source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+      confirmed_preferences: { 'personal.one': '只提一件事' },
+      temporary_instruction: '改口只影响当前',
+      project_context: { project: '拍摄' },
+      feedback: ['确认后再执行']
     })
     expect(raw).not.toContain('事项')
   })
 
   it('drops unsafe memory keys and rejects unsupported versions', () => {
     expect(
-      importPortableMemory('{"version":1,"preferences":{"bad key":"x","eval.one":"短"}}')
-    ).toEqual({
-      version: 1,
-      preferences: { 'eval.one': '短' }
+      importPortableMemory(
+        '{"version":2,"source":{"kind":"orca-personal-memory"},"confirmed_preferences":{"bad key":"x","eval.one":"短"},"temporary_instruction":null,"project_context":{},"feedback":[]}'
+      )
+    ).toMatchObject({
+      confirmed_preferences: { 'eval.one': '短' }
     })
-    expect(() => importPortableMemory('{"version":2,"preferences":{}}')).toThrow()
-    expect(() => importPortableMemory('{"version":1,"preferences":[]}')).toThrow()
+    expect(() => importPortableMemory('{"version":1,"preferences":{}}')).toThrow()
+    expect(() =>
+      importPortableMemory(
+        '{"version":2,"source":{"kind":"other"},"confirmed_preferences":{},"temporary_instruction":null,"project_context":{},"feedback":[]}'
+      )
+    ).toThrow()
+    expect(() =>
+      importPortableMemory(
+        '{"version":2,"source":{"kind":"orca-personal-memory"},"confirmed_preferences":{"x":"a"},"temporary_instruction":null,"project_context":{"x":"b"},"feedback":[]}'
+      )
+    ).toThrow()
   })
 
   it('degrades model timeout without execution', () => {

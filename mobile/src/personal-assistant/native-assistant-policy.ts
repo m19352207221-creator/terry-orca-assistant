@@ -17,7 +17,8 @@ export function nativeAssistantDraft(text: string, evidence = ''): string {
     mode,
     '只使用下面这次手机提交和允许的近期事项摘要，不要读取私聊、整份资料、历史对话或个人记忆。',
     '临时改口只影响当前目标，不写入长期偏好。暂停、取消、模型不可用、权限或成本不足时明确说明并停止。',
-    '请区分事实、建议、需要我决定的冲突和未知缺口，并在执行时回报模型、步骤、状态和成果依据。',
+    '先返回一个 JSON 计划，再用短中文解释。JSON 必须有 goal、rationale、references、candidate_bot、model、expected_calls、expected_cost、side_effects、requires_confirmation 字段。references 只能引用下方事项，requires_confirmation 必须为 true。',
+    '手机端会校验 JSON 后才允许执行。请区分事实、建议、需要我决定的冲突和未知缺口，并在执行时回报模型、步骤、状态和成果依据。',
     evidence ? '\n本次允许的近期事项摘要：\n' + evidence : '',
     '\n我的话：' + goal
   ].join('\n')
@@ -113,45 +114,117 @@ export function evidenceText(items: readonly BotItem[], now = Date.now()): strin
 }
 
 export type PortableMemory = {
-  version: 1
-  preferences: Record<string, string>
+  version: 2
+  source: { kind: 'orca-personal-memory'; label: string }
+  confirmed_preferences: Record<string, string>
+  temporary_instruction: string | null
+  project_context: Record<string, string>
+  feedback: string[]
 }
 
-export function exportPortableMemory(preferences: Record<string, string>): string {
-  const safe: Record<string, string> = {}
-  for (const [key, value] of Object.entries(preferences)) {
-    if (/^[a-z][a-z0-9_.-]{0,40}$/.test(key) && value.trim().length > 0 && value.length <= 200) {
-      safe[key] = value
-    }
-  }
-  return JSON.stringify({ version: 1, preferences: safe }, null, 2) + '\n'
+export type PortableMemoryInput = {
+  confirmed_preferences: Record<string, string>
+  temporary_instruction?: string | null
+  project_context?: Record<string, string>
+  feedback?: string[]
 }
 
-export function importPortableMemory(raw: string): PortableMemory {
-  const parsed: unknown = JSON.parse(raw)
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    (parsed as { version?: unknown }).version !== 1 ||
-    typeof (parsed as { preferences?: unknown }).preferences !== 'object' ||
-    (parsed as { preferences?: unknown }).preferences === null ||
-    Array.isArray((parsed as { preferences?: unknown }).preferences)
-  ) {
-    throw new Error('记忆文件格式不受支持')
-  }
-  const preferences = (parsed as { preferences: Record<string, unknown> }).preferences
+export const emptyPortableMemory = (): PortableMemory => ({
+  version: 2,
+  source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+  confirmed_preferences: {},
+  temporary_instruction: null,
+  project_context: {},
+  feedback: []
+})
+
+function safeMap(input: unknown, maxValue: number): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
   const safe: Record<string, string> = {}
-  for (const [key, value] of Object.entries(preferences)) {
+  for (const [key, value] of Object.entries(input)) {
     if (
       /^[a-z][a-z0-9_.-]{0,40}$/.test(key) &&
       typeof value === 'string' &&
       value.trim().length > 0 &&
-      value.length <= 200
+      value.length <= maxValue
     ) {
-      safe[key] = value
+      safe[key] = value.trim()
     }
   }
-  return { version: 1, preferences: safe }
+  return safe
+}
+
+export function exportPortableMemory(input: PortableMemoryInput): string {
+  const memory: PortableMemory = {
+    version: 2,
+    source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+    confirmed_preferences: safeMap(input.confirmed_preferences, 200),
+    temporary_instruction:
+      typeof input.temporary_instruction === 'string' &&
+      input.temporary_instruction.trim().length <= 500
+        ? input.temporary_instruction.trim() || null
+        : null,
+    project_context: safeMap(input.project_context, 300),
+    feedback: Array.isArray(input.feedback)
+      ? input.feedback
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim().slice(0, 300))
+          .slice(0, 20)
+      : []
+  }
+  return JSON.stringify(memory, null, 2) + '\n'
+}
+
+export function importPortableMemory(raw: string): PortableMemory {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('记忆文件不是有效 JSON')
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('记忆文件格式不受支持')
+  }
+  const value = parsed as Record<string, unknown>
+  const source = value.source
+  if (
+    value.version !== 2 ||
+    !source ||
+    typeof source !== 'object' ||
+    Array.isArray(source) ||
+    (source as Record<string, unknown>).kind !== 'orca-personal-memory'
+  ) {
+    throw new Error('记忆文件版本或来源不受支持')
+  }
+  const confirmed = safeMap(value.confirmed_preferences, 200)
+  const project = safeMap(value.project_context, 300)
+  const temporary =
+    typeof value.temporary_instruction === 'string' &&
+    value.temporary_instruction.trim().length <= 500
+      ? value.temporary_instruction.trim() || null
+      : value.temporary_instruction === null
+        ? null
+        : (() => {
+            throw new Error('临时指令格式不受支持')
+          })()
+  if (
+    !Array.isArray(value.feedback) ||
+    value.feedback.some((item) => typeof item !== 'string' || item.trim().length === 0)
+  ) {
+    throw new Error('反馈字段格式不受支持')
+  }
+  const feedback = value.feedback.map((item) => item.trim().slice(0, 300)).slice(0, 20)
+  if (Object.keys(confirmed).some((key) => Object.prototype.hasOwnProperty.call(project, key))) {
+    throw new Error('确认偏好与项目上下文存在键冲突')
+  }
+  return {
+    version: 2,
+    source: { kind: 'orca-personal-memory', label: 'user-confirmed' },
+    confirmed_preferences: confirmed,
+    temporary_instruction: temporary,
+    project_context: project,
+    feedback
+  }
 }
 
 export function modelUnavailableMessage(error: unknown): string {

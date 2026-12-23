@@ -2,16 +2,17 @@ import { File, Paths } from 'expo-file-system'
 import {
   exportPortableMemory,
   importPortableMemory,
-  type PortableMemory
+  type PortableMemory,
+  type PortableMemoryInput
 } from './native-assistant-policy'
 
 const memoryFile = () => new File(Paths.document, 'orca-personal-memory.json')
 
 /** Write only a caller-confirmed preference map. Goals and item context are never written here. */
-export function writePortableMemory(preferences: Record<string, string>): string {
+export function writePortableMemory(input: PortableMemoryInput): string {
   const file = memoryFile()
   file.create({ intermediates: true, overwrite: true })
-  file.writeSync(exportPortableMemory(preferences))
+  file.writeSync(exportPortableMemory(input))
   return file.uri
 }
 
