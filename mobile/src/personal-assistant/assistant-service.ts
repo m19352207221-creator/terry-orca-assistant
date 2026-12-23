@@ -102,7 +102,7 @@ export function validateAssistantPlan(raw: unknown, context: PlanContext): PlanV
   }
   const candidateModel = record(value.model)
   const modelName = shortText(candidateModel?.name, 160)
-  if (!modelName || modelName !== context.model.name) {
+  if (!modelName || (context.model.name !== 'unknown' && modelName !== context.model.name)) {
     return { kind: 'invalid', reason: '模型名称与当前连接不一致，不能静默切换' }
   }
   if (value.requires_confirmation !== true) {
@@ -144,7 +144,7 @@ export function validateAssistantPlan(raw: unknown, context: PlanContext): PlanV
       rationale,
       references: refs,
       candidate_bot: { id: context.candidateBot.id, name: context.candidateBot.name },
-      model: context.model,
+      model: { ...context.model, name: modelName },
       expected_calls: expectedCalls,
       expected_cost: expectedCost,
       side_effects: sideEffects,

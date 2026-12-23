@@ -23,16 +23,26 @@ import {
   type AssistantEvidence,
   type PortableMemory
 } from './native-assistant-policy'
+import type { AssistantReceipt } from './assistant-service'
+import type { AssistantBridgeResponse } from './assistant-response-bridge'
 
 export type NativeAssistantHomeProps = {
   available: boolean
   evidence: readonly AssistantEvidence[]
   memory: PortableMemory
+  response: AssistantBridgeResponse | null
+  responseHistory: readonly AssistantBridgeResponse[]
+  receipt: AssistantReceipt | null
+  receiptHistory: readonly AssistantReceipt[]
   onBack: () => void
+  onCancelReceipt: () => void
   onConfirmPreference: (key: string, value: string) => void
+  onConfirmPlan: () => void
   onExportMemory: () => void
   onImportMemory: () => void
-  onOpenChat: (draft: string) => void
+  onOpenChat: (draft: string, requestId: string) => void
+  onPauseReceipt: () => void
+  onRetryReceipt: () => void
 }
 
 const ink = '#182f2c'
@@ -66,11 +76,19 @@ export function NativeAssistantHome({
   available,
   evidence,
   memory,
+  response,
+  receipt,
+  receiptHistory,
   onBack,
+  responseHistory,
+  onCancelReceipt,
   onConfirmPreference,
+  onConfirmPlan,
   onExportMemory,
   onImportMemory,
-  onOpenChat
+  onOpenChat,
+  onPauseReceipt,
+  onRetryReceipt
 }: NativeAssistantHomeProps) {
   const [text, setText] = useState('')
   const [preferenceKey, setPreferenceKey] = useState('')
@@ -98,7 +116,8 @@ export function NativeAssistantHome({
   )
   const submit = () => {
     setSubmitted(true)
-    onOpenChat(prepareAssistantTurn(text, evidenceBody).draft)
+    const requestId = 'assistant-' + Date.now().toString(36)
+    onOpenChat(prepareAssistantTurn(text, evidenceBody, requestId).draft, requestId)
   }
   const confirmPreference = () => {
     if (!preferenceKey.trim() || !preferenceValue.trim()) return
@@ -151,7 +170,10 @@ export function NativeAssistantHome({
           <TextInput
             accessibilityLabel="告诉个人助理"
             multiline
-            onChangeText={setText}
+            onChangeText={(value) => {
+              setText(value)
+              setSubmitted(false)
+            }}
             placeholder="例如：我只有十分钟，接着上次的事，你建议做什么？"
             placeholderTextColor="#8b9a94"
             style={styles.input}
@@ -168,6 +190,86 @@ export function NativeAssistantHome({
             模型和执行状态由 Orca 主聊天回显。模型不可用、超时或权限不足时只保留建议，不会静默派工。
           </Text>
         </View>
+        {response && (
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <ShieldCheck size={18} color={green} />
+              <Text style={styles.bold}>结构化计划与运行回执</Text>
+            </View>
+            {response.status === 'waiting' && (
+              <Text style={styles.body}>正在等待主聊天返回计划，尚未执行。</Text>
+            )}
+            {response.status === 'plan' && (
+              <>
+                <Text style={styles.body}>模型：{response.modelLabel}</Text>
+                <Text style={styles.body}>目标：{response.plan.goal}</Text>
+                <Text style={styles.body}>理由：{response.plan.rationale}</Text>
+                <Text style={styles.hint}>
+                  引用：{response.evidenceRefs.join(', ') || '无'} · 候选 Bot：
+                  {response.plan.candidate_bot.name} · 调用量：
+                  {String(response.plan.expected_calls)} · 费用：
+                  {response.plan.expected_cost}
+                </Text>
+                <Text style={styles.hint}>
+                  副作用：{response.plan.side_effects.join('；') || '无'}
+                </Text>
+                {!receipt && (
+                  <ActionButton onPress={onConfirmPlan}>
+                    <Text style={styles.actionText}>确认并执行</Text>
+                  </ActionButton>
+                )}
+              </>
+            )}
+            {(response.status === 'failed' ||
+              response.status === 'parse-failed' ||
+              response.status === 'timeout') && (
+              <Text style={styles.body}>
+                {response.status === 'parse-failed' ? '计划解析失败：' : ''}
+                {response.error}
+              </Text>
+            )}
+            {receipt && (
+              <>
+                <Text style={styles.body}>
+                  状态：{receipt.state} · 模型：{receipt.model} · request：{receipt.requestId}
+                </Text>
+                <Text style={styles.hint}>
+                  事项：{receipt.itemUid} · 宿主 event：{receipt.eventId ?? '等待回执'}
+                </Text>
+                {receipt.reason && <Text style={styles.hint}>原因：{receipt.reason}</Text>}
+                {(receipt.state === 'queued' || receipt.state === 'running') && (
+                  <View style={styles.memoryActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={onPauseReceipt}
+                      style={styles.memoryButton}
+                    >
+                      <Text style={styles.memoryButtonText}>暂停</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={onCancelReceipt}
+                      style={styles.memoryButton}
+                    >
+                      <Text style={styles.memoryButtonText}>取消</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {(receipt.state === 'failed' || receipt.state === 'canceled') && (
+                  <ActionButton onPress={onRetryReceipt}>
+                    <Text style={styles.actionText}>重试</Text>
+                  </ActionButton>
+                )}
+              </>
+            )}
+            {receiptHistory.length > 0 && (
+              <Text style={styles.hint}>已保留 {receiptHistory.length} 个旧计划或回执版本。</Text>
+            )}
+            {responseHistory.length > 0 && (
+              <Text style={styles.hint}>已保留 {responseHistory.length} 个旧模型计划版本。</Text>
+            )}
+          </View>
+        )}
         <View style={styles.card}>
           <View style={styles.row}>
             <ShieldCheck size={18} color={green} />

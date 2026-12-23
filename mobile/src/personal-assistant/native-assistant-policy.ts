@@ -4,7 +4,7 @@ export type AssistantPermission = 'suggest' | 'confirm' | 'pause' | 'cancel' | '
 
 /** The model remains the decision surface. This wrapper asks the native chat to reason only over
  * the evidence passed by the host and to keep a suggestion separate from execution. */
-export function nativeAssistantDraft(text: string, evidence = ''): string {
+export function nativeAssistantDraft(text: string, evidence = '', requestId?: string): string {
   const clean = text.trim()
   const goal = clean.length > 0 ? clean : '先读取我近期获准的工作事项，给我一条有依据的下一步建议。'
   const intent = explicitPermissionFromText(goal)
@@ -17,8 +17,9 @@ export function nativeAssistantDraft(text: string, evidence = ''): string {
     mode,
     '只使用下面这次手机提交和允许的近期事项摘要，不要读取私聊、整份资料、历史对话或个人记忆。',
     '临时改口只影响当前目标，不写入长期偏好。暂停、取消、模型不可用、权限或成本不足时明确说明并停止。',
-    '先返回一个 JSON 计划，再用短中文解释。JSON 必须有 goal、rationale、references、candidate_bot、model、expected_calls、expected_cost、side_effects、requires_confirmation 字段。references 只能引用下方事项，requires_confirmation 必须为 true。',
+    '只返回一个 JSON 计划，不加 Markdown 或解释。JSON 必须有 goal、rationale、references、candidate_bot、model、expected_calls、expected_cost、side_effects、requires_confirmation 字段。references 只能引用下方事项，requires_confirmation 必须为 true。',
     '手机端会校验 JSON 后才允许执行。请区分事实、建议、需要我决定的冲突和未知缺口，并在执行时回报模型、步骤、状态和成果依据。',
+    requestId ? 'JSON 还必须有 request_id 字段，值为 ' + requestId : '',
     evidence ? '\n本次允许的近期事项摘要：\n' + evidence : '',
     '\n我的话：' + goal
   ].join('\n')
@@ -31,12 +32,16 @@ export type AssistantTurn = {
 }
 
 /** Build a single safe turn before opening the existing Orca chat. No host write happens here. */
-export function prepareAssistantTurn(text: string, evidence = ''): AssistantTurn {
+export function prepareAssistantTurn(
+  text: string,
+  evidence = '',
+  requestId?: string
+): AssistantTurn {
   const permission = explicitPermissionFromText(text)
   return {
     permission,
     executionAllowed: permission === 'confirm',
-    draft: nativeAssistantDraft(text, evidence)
+    draft: nativeAssistantDraft(text, evidence, requestId)
   }
 }
 
@@ -75,6 +80,7 @@ export function executableItems(items: readonly BotItem[], now = Date.now()): Bo
 export type AssistantEvidence = {
   title: string
   status: BotItemStatus
+  snoozedUntil: number | null
   updatedAt: number
   uid: string
   number: number
@@ -88,6 +94,7 @@ export function allowedEvidence(items: readonly BotItem[], now = Date.now()): As
     .map((item) => ({
       title: item.title.slice(0, 160),
       status: item.status,
+      snoozedUntil: item.snoozedUntil,
       updatedAt: item.updatedAt,
       uid: item.uid,
       number: item.number

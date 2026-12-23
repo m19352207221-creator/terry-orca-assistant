@@ -6,37 +6,42 @@ create a server, QR flow, public endpoint, model selector, or automatic task run
 
 The screen reads item summaries through the existing owner list RPC. It passes at most five recent
 non-snoozed open items as bounded evidence to Home Chat. Waiting, canceled, done, and snoozed items
-are excluded from execution evidence. A blank or advisory message is wrapped as a read-only
-suggestion request. The prompt requests a strict JSON plan with goal, rationale, references,
-candidate_bot, model, expected_calls, expected_cost, side_effects, and requires_confirmation.
-The service adapter validates that response against the allow-listed evidence and refuses an
-unconfirmed side effect or a model mismatch.
+are excluded from execution evidence. The prompt requests a strict JSON plan with goal, rationale,
+references, candidate_bot, model, expected_calls, expected_cost, side_effects,
+requires_confirmation, and a request_id.
 
-assistant-service.ts is the local service boundary for real Orca owner RPCs. Its production binding
-calls commentOnBotItem, setBotItemsStatus, and readBotItem. A successful comment records the host
-event id as a receipt and reports queued, running, paused, failed, succeeded, or canceled from the
-item status. Pause, cancel, retry, unknown delivery, paid cost, stale evidence, and timeout-like
-failures remain explicit. A changed plan gets a new revision while the previous receipt remains
-unchanged. No arbitrary command, path, or tool is exposed.
+assistant-response-bridge.ts subscribes through the authenticated nativeChat.subscribe protocol
+using the Bot agent and Home Chat session. It keeps only a small stream window, matches the unique
+request id, requires a strict JSON assistant row, preserves the row's model label and host event
+id, and validates references against the allow-listed evidence. It emits waiting, plan,
+parse-failed, failed, and timeout states. Text that is not strict JSON, a stale reference, an
+unknown model, or a host error is visible and never converted into a plan.
 
-The screen now has an explicit confirmed-preference editor and validated portable JSON import/export.
-The schema separates confirmed_preferences, temporary_instruction, project_context, and feedback,
-records the source label, rejects unsupported sources and key conflicts, and never writes a goal or
-item history. Import and export are user-triggered. A temporary instruction is not copied into
-confirmed_preferences.
+assistant-service.ts binds the validated plan to Orca's existing owner RPCs commentOnBotItem,
+setBotItemsStatus, and readBotItem. A successful comment keeps request id, item UID, revision,
+model label, and host event id as a receipt. Observation maps host item status to queued, running,
+paused, failed, succeeded, or canceled. Pause, cancel, retry, unknown delivery, paid cost, stale
+evidence, and model mismatch remain explicit. A changed plan gets a new revision while previous
+responses and receipts remain in the screen state.
+
+The native screen shows model, evidence references, candidate Bot, call and cost markers, side
+effects, confirmation, receipt event id and run status. It offers pause, cancel, retry and one
+new plan request. It also has an explicit confirmed-preference editor plus validated portable JSON
+import/export. The file separates confirmed_preferences, temporary_instruction, project_context,
+and feedback, records its source, rejects unsupported sources and key conflicts, and never stores
+goals or item history.
 
 Run the normal mobile project with the repository's existing commands. Focused tests are
 
-    mobile/node_modules/.bin/vitest.cmd run src/personal-assistant/native-assistant-policy.test.ts src/personal-assistant/assistant-service.test.ts --reporter=dot
+    mobile/node_modules/.bin/vitest.cmd run src/personal-assistant/native-assistant-policy.test.ts src/personal-assistant/assistant-service.test.ts src/personal-assistant/assistant-response-bridge.test.ts --reporter=dot
 
 The TypeScript check is
 
     mobile/node_modules/.bin/tsc.cmd --noEmit --pretty false -p mobile/tsconfig.json
 
 No personal item titles, chat history, credentials, source media, logs, or local state belong in
-this repository. The current Orca mobile API has no callback that returns Home Chat's model
-response into this screen, so the screen cannot claim the host model name or draw a fake task
-completion. Home Chat remains the actual model and execution surface. The service adapter is ready
-for a host response bridge, while this first slice explicitly reports that missing bridge instead of
-pretending it exists. Autonomous learning, arbitrary computer control, background workers, and an
-iPhone signed package remain out of scope.
+this repository. The user still sends the prepared draft through the normal Home Chat composer,
+because this mobile API does not expose a safe auto-send callback. After the host sends the
+response, this bridge receives only the matching bounded row. It does not claim an iPhone signed
+package, autonomous learning, arbitrary computer control, background workers, or silent model
+fallback.
