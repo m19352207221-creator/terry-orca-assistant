@@ -375,7 +375,7 @@ describe('plain-text Home ledger and reply correlation', () => {
       const planned = planPlainTextGraph({
         graphId: 'ptqa-loopback-01',
         revision: 1,
-        now: Date.now(),
+        now: 1735000000000,
         utterance:
           '请为一款通用任务应用的手机进度页写按钮和四种状态的短文案，另列断网重连避免重复交付的可观察验收用例，汇总给我',
         catalog

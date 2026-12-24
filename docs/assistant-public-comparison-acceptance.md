@@ -148,7 +148,19 @@ node config/scripts/runtime-verification/assistant-public-comparison-preflight.m
     `MobileNativeChatComposerMenu.performance.test.tsx` passed in 17 ms and case 1 of
     `use-mobile-native-chat-mention-bots.performance.test.ts` passed in 345–372 ms, while case 2
     hit the 5 s Vitest timeout on Windows due to pre-existing `flushMicrotasks()` timer scheduling
-    overhead (~93 ms/RPC under Windows 15.6 ms timer granularity across two `n=50` scales).
+    overhead (~93 ms/RPC under Windows 15.6 ms timer granularity across two `n=50` scales). A later
+    re-check shows the same signature: the composer menu suite passed in 18 ms and case 1 in 355 ms,
+    with case 2 still hitting the pre-existing 5 s Vitest timeout; no regression from this change.
+  - A read-only receipt run after the original submission re-verified both original Home messages
+    against the live host (`orchestration.requestShow` receipts and original message IDs match the
+    ledger). The `验收-Bot` answer digest was unchanged (`74a1a688…`) and `UI-Bot` remained
+    in-flight with zero new sends, resends, or re-dispatch.
+  - The changed-files gate (`check:changed --base=b73ed2f8`) passes 57 of 58 checks. The ledger test
+    now feeds a fixed timestamp to the planner (a `test-no-wall-clock` finding the flaky-test-pattern
+    ratchet caught was fixed), and all typechecks, oxlint, oxfmt, ratchets and localization checks
+    pass. The only failing check is the unit-test entry point, which stops in
+    `ensure-native-runtime.mjs` because the node-pty native rebuild needs the missing Visual Studio
+    C++ toolchain; the focused assistant, ledger, and scheduler suites run and pass directly.
   - Full native unit preflight (`ensure-native-runtime.mjs` / `node-pty` rebuild) remains blocked
     on this Windows host because the Visual Studio C++ build toolchain is not installed. iPhone
     hardware, execution isolation, and real provider billing remain outside this acceptance run.
