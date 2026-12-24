@@ -4,8 +4,8 @@ This acceptance route is separate from Home task dispatch. It grants no project 
 no user-provided prompt, URL, repository, SHA, model or evidence. The host uses its existing GitHub
 CLI integration against github.com, with read-only API calls, and verifies the repository's numeric
 ID, exact name and public visibility. It requests only the first lines of the two pinned Git commit
-messages and requires the complete SHAs to match. The provider receives only those two records and
-a fixed comparison instruction.
+messages and requires the complete SHAs to match. The comparison contract permits sending only those
+two records and a fixed comparison instruction.
 
 ## Owner grant
 
@@ -15,14 +15,14 @@ ID, the approved paired phone ID, and timestamps from that host's records. Keep 
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "scope": "public-commit-comparison-v1",
   "repositoryId": 1508867964,
   "botId": "<host Bot ID>",
   "deviceId": "<approved paired phone ID>",
   "botUpdatedAt": 0,
-  "agent": "codex",
-  "provider": "openai",
+  "agent": "dsh",
+  "provider": "deepseek",
   "model": "<Bot's exact configured model>",
   "updatedAt": 0,
   "expiresAt": 0,
@@ -30,30 +30,55 @@ ID, the approved paired phone ID, and timestamps from that host's records. Keep 
 }
 ```
 
-Times are Unix milliseconds and a grant lasts at most 24 hours. The Bot must be in Ask mode, have a
-native local Codex Home and match the verified account binding. The Home is used only to resolve
-identity and the launch account. The comparison opens a separate fresh provider thread and gets no
-Home messages, instructions, project files or history. The host refuses custom launches and
-providers, shared or delegated callers, fast tier, and unknown subscription entitlement. It accepts
-the vetted Codex 0.180.0 protocol and checks the server's returned model, provider, ephemeral status,
-read-only policy and approval reviewer before the turn. The isolated process has no dynamic or
-built-in tools, no environments, no approval requests and no delegation. The Codex account directory must already be bound to the Bot and be inside the isolated
-host profile. Set up that account through Orca before running the comparison. Codex handles its
-own native sign-in. This route does not read or copy the credentials. The host refuses usage unless
-the provider explicitly reports included subscription quota and no add-on credit balance.
+Times are Unix milliseconds and a grant lasts at most 24 hours. Admission checks that the live Bot
+record has the granted ID and revision, an explicitly configured model and Ask mode, a native local
+DSH Home, and no shares or extra members. The Home supplies structured identity and account metadata.
+Its conversation, instructions and history are outside the comparison scope. The bound DSH account
+directory must be inside the isolated profile and match the launch account. Version 1 Codex grants
+are refused. Removing the grant revokes subsequent RPC access.
+
+Confirmation additionally requires a DSH executor that enforces an empty tool set, a fresh session,
+no delegation, and zero additional charges. The DSH registration currently provides no such
+executor, so the host refuses before reserving a turn. Ask mode by itself provides no sandbox
+guarantee. DeepSeek Harness documents a guard that denies tool execution, while its stock headless
+profile mounts tool, persistence and session-upload plugins. Rejecting the outbound request unless a
+provider-backed route enforces zero charges remains necessary. DeepSeek's balance API reports
+available balances, and its pricing terms allow charges against the topped-up balance. A local
+zero-budget entry provides no provider-side billing limit.
+
+References for the [DSH headless profile](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/bundle/headless),
+[tool guards](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cookbook/adding-a-tool.md),
+[DeepSeek balance API](https://api-docs.deepseek.com/api/get-user-balance/) and
+[pricing](https://api-docs.deepseek.com/quick_start/pricing/).
 
 ## Mobile execution and receipts
 
-Pair the Fork phone client directly to the isolated Fork host and disconnect other hosts. Open the
-personal assistant and preview the public commit comparison. Review the two titles and confirm.
-Check the receipt using the same request ID. A reserved slot proves local at-most-once admission. An
-answered receipt also includes the provider event ID and three findings. Retrying with the same ID
-returns the saved receipt and cannot start a second provider turn, even after restart. If the process
-stops with a reserved slot, status reports unknown and the slot stays consumed. Pausing or canceling
-isolates late answers. Remove the grant to revoke access. Keep the SQLite database when revoking or
-moving the profile because deleting it also deletes the one-shot receipt.
+After a restricted executor is available, the phone flow uses a direct pairing to the isolated host.
+It previews the two titles, requires explicit confirmation and checks the receipt using the same
+request ID. An answered receipt includes the provider event ID and three findings. The SQLite slot
+limits local admission to one request, including after restart. If the process stops with a reserved
+slot, status reports unknown and the slot stays consumed. Pausing or canceling isolates late answers.
+Keep the SQLite database when revoking or moving the profile to preserve that proof.
 
-The public-source probe verified the real GitHub repository and both commit titles. The current
-Windows checkout could not launch an isolated Fork Electron host because its patched node-pty
-rebuild requires Visual Studio C++ build tools. Live phone-to-Bot delivery and its answer remain
-unverified.
+## Local verification without a terminal
+
+Run the following from the checkout with the workspace dependencies available. On Windows, set
+`ORCA_PUBLIC_COMPARISON_WINDOWS_SECURITY` to the absolute path of a trusted, architecture-matching
+`windows-security.node` from an Orca runtime build. The preflight stages the addon in a temporary
+bundle and refuses to pair if it cannot restrict its fresh profile directory.
+
+```sh
+node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs
+node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs --inspect-local-target
+```
+
+The first command builds only the Node transport harness and child-process worker. It opens a fresh
+SQLite profile and a loopback-only Fork RPC server without a PTY provider, pairs a temporary owner
+phone using Orca's pairing registry, calls the actual mobile comparison service over the shared
+encrypted Node transport, and checks the missing-grant refusal. It then runs the same public GitHub
+reader that the comparison uses. The second command reads the active client's `bots.list` through
+its normal local RPC and prints only filtered eligibility metadata. Neither operation adds a grant
+or confirms a turn.
+
+See the [sanitized acceptance report](assistant-public-comparison-acceptance.md) for the observed
+blockers and verified results.

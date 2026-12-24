@@ -1,8 +1,9 @@
 ﻿import { describe, expect, it } from 'vitest'
 import { BotItemsStore } from './bot-items-store'
 import { readPublicComparisonEvidence } from './assistant-public-comparison-source'
+import { admitPublicComparisonTarget } from './assistant-public-comparison'
 import { PublicComparisonRequest } from '../../shared/rpc-contract/speech/public-comparison'
-import { routeAppServerSessionFrame } from '../codex/app-server/codex-app-server-session-frames'
+import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 
 const first = '55567597886957791ddf020642053fc1e440a682'
 const second = 'b255920ce05aa7bb4bcdd3632899ca459d47ae86'
@@ -19,23 +20,34 @@ const request = {
 }
 
 describe('public comparison scope', () => {
-  it('rejects tool or authentication requests before they can satisfy a pending RPC response', () => {
-    let denied = false
-    let routed = false
-    routeAppServerSessionFrame(
-      { id: 1, method: 'account/chatgptAuthTokens/refresh', params: {} },
-      () => {
-        routed = true
-      },
-      () => {
-        routed = true
-      },
-      () => {
-        denied = true
-      }
-    )
-    expect({ denied, routed }).toEqual({ denied: true, routed: false })
+  it('requires the stable DSH identity and explicit model and Ask mode in the host record', () => {
+    const grant = {
+      botId: 'acceptance-id',
+      agent: 'dsh' as const,
+      botUpdatedAt: 1,
+      model: 'deepseek-flash'
+    }
+    const bot = makeTestBot({
+      id: grant.botId,
+      name: '\u9a8c\u6536-Bot',
+      agent: 'dsh',
+      launch: { model: grant.model },
+      updatedAt: grant.botUpdatedAt,
+      chatSessionId: 'home'
+    })
+    expect(admitPublicComparisonTarget(true, bot, grant).id).toBe(grant.botId)
+    for (const rejected of [
+      { ...bot, agent: 'codex' as const },
+      { ...bot, launch: undefined },
+      { ...bot, permissionMode: undefined },
+      { ...bot, id: 'other' }
+    ]) {
+      expect(() => admitPublicComparisonTarget(true, rejected, grant)).toThrow(
+        'public_comparison_target_unavailable'
+      )
+    }
   })
+
   it('only accepts fixed repository identity and full matching commit SHAs', async () => {
     const read = async (path: string) =>
       path.endsWith(first)

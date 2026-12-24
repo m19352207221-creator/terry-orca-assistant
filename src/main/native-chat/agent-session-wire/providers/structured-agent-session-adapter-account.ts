@@ -1,5 +1,8 @@
-import type { CodexPublicComparison } from '../../../codex/structured/session-lifecycle/codex-public-comparison'
-import type { PublicComparisonResponse } from '../../../../shared/rpc-contract/speech/public-comparison'
+import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  PublicComparisonEvidence,
+  PublicComparisonResponse
+} from '../../../../shared/rpc-contract/speech/public-comparison'
 // Which saved account a child launched on, for an agent whose saved accounts swap one login inside
 // one home, so the home alone can't tell them apart.
 
@@ -9,9 +12,15 @@ import type { StructuredAgentSessionAdapterPermission } from './structured-agent
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
 export type StructuredAgentSessionAdapterAccount = {
-  publicComparison?(
-    input: CodexPublicComparison
-  ): Promise<Pick<PublicComparisonResponse, 'eventId' | 'answer'>>
+  /** A fresh, tool-free provider run bound to the given account with a provider-enforced zero charge. */
+  publicComparison?(input: {
+    requestId: string
+    accountHome: LegacyAgentSessionAccountHome
+    model: string
+    evidence: PublicComparisonEvidence
+    signal: AbortSignal
+    beforeTurn: () => Promise<void>
+  }): Promise<Pick<PublicComparisonResponse, 'eventId' | 'answer'>>
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null

@@ -3,7 +3,7 @@
   PublicComparisonResult,
   type PublicComparisonInput
 } from '../../../src/shared/rpc-contract/speech/public-comparison'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -17,7 +17,10 @@ const publicComparison = bindDeferredRpcOperation(
   })
 )
 
-export async function publicComparisonForPhone(client: RpcClient, input: PublicComparisonInput) {
+export async function publicComparisonForPhone(
+  client: UnvalidatedRpcRequestPort,
+  input: PublicComparisonInput
+) {
   const request = PublicComparisonRequest.parse(input)
   const receipt = publicComparison.interpret(
     await publicComparison.request(client, request, {

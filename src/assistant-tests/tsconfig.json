@@ -1,5 +1,5 @@
 {
   "extends": "../../config/tsconfig.node.json",
   "compilerOptions": { "composite": false, "noEmit": true },
-  "include": ["*.test.ts", "../types/**/*"]
+  "include": ["*.test.ts", "public-comparison-preflight.ts", "../types/**/*"]
 }

@@ -21,6 +21,7 @@ import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readPublicComparisonEvidence } from './assistant-public-comparison-source'
+import type { Bot } from '../../shared/bot-types'
 
 export const PUBLIC_COMPARISON_GRANT_FILE = 'assistant-public-comparison.json'
 const MAX_GRANT_AGE = 24 * 60 * 60_000
@@ -28,14 +29,14 @@ const PREVIEW_TTL = 120_000
 
 const grantSchema = lazyZodSchema(() =>
   z.strictObject({
-    version: z.literal(1),
+    version: z.literal(2),
     scope: z.literal(PUBLIC_COMPARISON_SCOPE),
     repositoryId: z.literal(PUBLIC_COMPARISON_REPO_ID),
     botId: z.string().min(1).max(128),
     deviceId: z.string().min(1).max(128),
     botUpdatedAt: z.number().int().positive(),
-    agent: z.literal('codex'),
-    provider: z.literal('openai'),
+    agent: z.literal('dsh'),
+    provider: z.literal('deepseek'),
     model: z.string().min(1).max(128),
     updatedAt: z.number().int().positive(),
     expiresAt: z.number().int().positive(),
@@ -66,16 +67,19 @@ async function readGrant(profile: string): Promise<Grant> {
   }
 }
 
-function admittedBot(runtime: OrcaRuntimeService, grant: Grant) {
-  const bot = runtime.bots.list().find(({ id }) => id === grant.botId)
+export function admitPublicComparisonTarget(
+  enabled: boolean,
+  bot: Bot | undefined,
+  grant: Pick<Grant, 'botId' | 'agent' | 'botUpdatedAt' | 'model'>
+) {
   if (
-    !runtime.bots.enabled() ||
+    !enabled ||
     !bot ||
+    bot.id !== grant.botId ||
     bot.name !== '\u9a8c\u6536-Bot' ||
     bot.agent !== grant.agent ||
     bot.updatedAt !== grant.botUpdatedAt ||
     bot.launch?.model !== grant.model ||
-    bot.launch.options?.fastMode === 'true' ||
     bot.permissionMode !== 'ask' ||
     bot.paused ||
     !bot.chatSessionId ||
@@ -86,6 +90,14 @@ function admittedBot(runtime: OrcaRuntimeService, grant: Grant) {
     throw new Error('public_comparison_target_unavailable')
   }
   return { ...bot, chatSessionId: bot.chatSessionId }
+}
+
+function admittedBot(runtime: OrcaRuntimeService, grant: Grant) {
+  return admitPublicComparisonTarget(
+    runtime.bots.enabled(),
+    runtime.bots.list().find(({ id }) => id === grant.botId),
+    grant
+  )
 }
 
 type Key = { requestId: string; botId: string; deviceId: string }
@@ -110,14 +122,16 @@ async function prepareBotRuntime(runtime: OrcaRuntimeService, grant: Grant, prof
   const adapter = host?.deps.agents.registration(grant.agent)?.adapter
   if (
     !record ||
-    !adapter?.publicComparison ||
     record.provider !== grant.agent ||
     !isNativeLocalLocation(record.location) ||
     record.location.workspaceId !== folderWorkspaceKey(bot.folderWorkspaceId) ||
     !isLegacyAgentSessionAccountHome(record.accountHome) ||
-    record.accountHome.variable !== 'CODEX_HOME'
+    record.accountHome.variable !== 'DSH_HOME'
   ) {
     throw new Error('public_comparison_bot_runtime_unavailable')
+  }
+  if (!adapter?.publicComparison) {
+    throw new Error('public_comparison_dsh_restricted_runtime_unavailable')
   }
   const accountHome = await host?.deps.launchAccountHome?.(record)
   if (!accountHome || !agentSessionAccountHomesEqual(accountHome, record.accountHome)) {
@@ -264,6 +278,7 @@ export async function publicComparison(
     try {
       await beforeTurn()
       const answer = await adapter.run({
+        requestId: key.requestId,
         accountHome: adapter.accountHome,
         model: grant.model,
         evidence,

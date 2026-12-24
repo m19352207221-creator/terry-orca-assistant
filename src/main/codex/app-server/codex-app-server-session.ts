@@ -1,4 +1,3 @@
-import { routeAppServerSessionFrame, type JsonRpcResponse } from './codex-app-server-session-frames'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
@@ -44,7 +43,14 @@ export type CodexAppServerInvocation = {
   allowHost?: boolean
   /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
   onNotification?: (method: string, params?: unknown) => void
-  rejectServerRequests?: boolean
+}
+
+type JsonRpcResponse = {
+  id?: number
+  method?: unknown
+  params?: unknown
+  result?: unknown
+  error?: { code?: number; message?: string }
 }
 
 export type CodexAppServerRpc = {
@@ -144,22 +150,25 @@ async function runCodexAppServerSessionOnce<T>(
     failPending(error)
   })
 
-  const rejectServerRequest = invocation.rejectServerRequests
-    ? () => endSession(new Error('Unexpected server request in a tool-free session'))
-    : undefined
-
-  function answer(id: number, message: JsonRpcResponse): void {
-    const waiter = pending.get(id)
-    if (waiter) {
-      pending.delete(id)
-      waiter.resolve(message)
-    }
-  }
-
   createProviderRecordReader({
     stdout: child.stdout,
-    onRecord: (parsed) =>
-      routeAppServerSessionFrame(parsed, answer, invocation.onNotification, rejectServerRequest),
+    onRecord: (parsed) => {
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return
+      }
+      const message = parsed as JsonRpcResponse
+      if (typeof message.id !== 'number') {
+        if (typeof message.method === 'string') {
+          invocation.onNotification?.(message.method, message.params)
+        }
+        return
+      }
+      const waiter = pending.get(message.id)
+      if (waiter) {
+        pending.delete(message.id)
+        waiter.resolve(message)
+      }
+    },
     onRejected: (rejected) => {
       if (rejected.kind === 'line-too-long') {
         failPending(oversizedLineError(rejected))
