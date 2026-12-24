@@ -57,6 +57,7 @@ function sample(): Target {
 function wire() {
   const target = sample()
   const seen: string[] = []
+  let loud = 0
   let packets = 0,
     round = 0
   const flags = {
@@ -119,7 +120,11 @@ function wire() {
       }
       if (method === 'speech.dictation.chunk') {
         expect(p.seq).toBe(packets++)
-        expect(atob(p.audioBase64).length).toBe(6144)
+        const pcm = atob(p.audioBase64)
+        expect(pcm.length).toBe(6144)
+        if (pcm.replace(/\0/g, '').length > 0) {
+          loud++
+        }
         return ok({ dictationId, text: '增量' + packets })
       }
       if (method === 'speech.dictation.finish') {
@@ -205,6 +210,7 @@ function wire() {
     return plan
   }
   let feed: (chunk: DictationCaptureChunk) => void = () => {}
+  let seize: () => void = () => {}
   const release = vi.fn(),
     stop = vi.fn()
   const mic: DictationCapture = {
@@ -216,7 +222,10 @@ function wire() {
       feed = cb
       return { remove() {} }
     },
-    onInterruption: () => ({ remove() {} })
+    onInterruption: (cb) => {
+      seize = cb
+      return { remove() {} }
+    }
   }
   let finishSpeech = (ok: boolean) => {
     void ok
@@ -266,6 +275,8 @@ function wire() {
     target,
     memory,
     play: () => finishSpeech(true),
+    seize: () => seize(),
+    loud: () => loud,
     move: (offline: boolean) => event(offline ? 'reconnecting' : 'connected'),
     work: createDelegation(client, () => true)
   }
@@ -319,6 +330,57 @@ describe('native assistant, synthetic PCM and in-process RPC boundary', () => {
     await vi.advanceTimersByTimeAsync(12001)
     expect(w.views.at(-1)?.state).toBe('超时')
     expect(w.release).toHaveBeenCalledOnce()
+  })
+  it('sends only silence to the host while a reply is read back', async () => {
+    const w = wire()
+    await w.call.begin()
+    w.utter()
+    await vi.waitFor(() => expect(w.views.at(-1)?.reading).toBe(true))
+    const finishes = w.seen.filter((m) => m === 'speech.dictation.finish').length
+    const chunks = w.seen.filter((m) => m === 'speech.dictation.chunk').length
+    const loud = w.loud()
+    // The speaker is still playing: the microphone hears the readback, and none of it may be transcribed.
+    w.utter()
+    await vi.waitFor(() =>
+      expect(w.seen.filter((m) => m === 'speech.dictation.chunk').length).toBe(chunks + 11)
+    )
+    expect(w.loud()).toBe(loud)
+    expect(w.seen.filter((m) => m === 'speech.dictation.finish').length).toBe(finishes)
+    expect(w.plans).toHaveLength(1)
+    expect(w.views.at(-1)?.reading).toBe(true)
+    w.play()
+    await vi.waitFor(() => expect(w.views.at(-1)?.reading).toBe(false))
+    w.call.stop()
+  })
+  it('discards queued and host audio when a readback is interrupted', async () => {
+    const w = wire()
+    await w.call.begin()
+    w.utter()
+    await vi.waitFor(() => expect(w.views.at(-1)?.reading).toBe(true))
+    const cancels = w.seen.filter((m) => m === 'speech.dictation.cancel').length
+    w.call.interrupt()
+    expect(w.stop).toHaveBeenCalled()
+    // The speaker tail still in the microphone must not become the next utterance.
+    await vi.waitFor(() =>
+      expect(w.seen.filter((m) => m === 'speech.dictation.cancel').length).toBe(cancels + 1)
+    )
+    w.utter()
+    await vi.waitFor(() => expect(w.plans.length).toBe(2))
+    expect(w.transcript).toEqual(['先给建议，不要执行', '改成前三秒'])
+    w.call.stop()
+  })
+  it('ends capture and stops playback when the system interrupts the microphone', async () => {
+    const w = wire()
+    await w.call.begin()
+    w.utter()
+    await vi.waitFor(() => expect(w.views.at(-1)?.reading).toBe(true))
+    w.seize()
+    expect(w.views.at(-1)?.state).toBe('已中断')
+    expect(w.release).toHaveBeenCalledOnce()
+    expect(w.stop).toHaveBeenCalled()
+    const count = w.seen.length
+    w.utter()
+    expect(w.seen).toHaveLength(count)
   })
   it('refuses cloud ASR and old hosts before touching microphone', async () => {
     for (const flag of ['asr', 'compatible'] as const) {

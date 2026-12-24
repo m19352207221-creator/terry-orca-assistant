@@ -91,6 +91,12 @@ export class AssistantCall {
       return
     }
     this.update({ reading: false, note: '已打断，可以继续说' })
+    // Playback stops at once, so the speaker tail still in the microphone would otherwise reach the
+    // recognizer as the next utterance. Drop queued frames and rotate the host stream, as mute does.
+    this.frames.clear()
+    this.loud = this.quiet = 0
+    this.rotate = true
+    void this.drain()
   }
   private async open() {
     const id = this.id + '-' + ++this.streamNumber

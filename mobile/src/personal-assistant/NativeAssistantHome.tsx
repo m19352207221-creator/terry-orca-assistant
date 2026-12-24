@@ -228,6 +228,11 @@ export function NativeAssistantHome() {
             <Text selectable style={s.small}>
               {p.model} {t('assistant.calls', '· 规划 1 次 ·')} {p.requestId} / {p.hostEventId}
             </Text>
+            {p.routeReason && (
+              <Text selectable style={s.small}>
+                {t('assistant.routeBasis', '路由依据')} · {p.routeReason}
+              </Text>
+            )}
             {p === latest.current &&
               !p.blocked &&
               !running &&

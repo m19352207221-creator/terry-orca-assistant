@@ -5,6 +5,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import { File } from 'expo-file-system'
 import { writePortableMemory } from './portable-memory'
 import { mergePreferences, type PortableMemory } from './native-assistant-policy'
+import { routingSummary } from './routing-learning'
 import { Button, ask, s } from './assistant-controls'
 export function AssistantPreferences({
   memory,
@@ -64,6 +65,31 @@ export function AssistantPreferences({
               '通话、改口和工作内容都不会写入偏好。仅下次请求使用已确认的风格。'
             )}
           </Text>
+          <Text selectable style={s.small}>
+            {t('assistant.routingLearning', '自动路由学习')} ·{' '}
+            {memory.confirmed_preferences['learning.enabled'] === 'false'
+              ? t('assistant.learningPaused', '已暂停')
+              : t('assistant.learningEnabled', '已开启')}
+          </Text>
+          <Text selectable style={s.small}>
+            {routingSummary(memory)}
+          </Text>
+          <Button
+            label={
+              memory.confirmed_preferences['learning.enabled'] === 'false'
+                ? t('assistant.resumeLearning', '恢复自动学习')
+                : t('assistant.pauseLearning', '暂停自动学习')
+            }
+            onPress={() => {
+              const next = { ...memory.confirmed_preferences }
+              if (next['learning.enabled'] === 'false') {
+                delete next['learning.enabled']
+              } else {
+                next['learning.enabled'] = 'false'
+              }
+              save({ ...memory, confirmed_preferences: next })
+            }}
+          />
           <View style={s.row}>
             {['简短', '先说结论', '先给动作'].map((style) => (
               <Button

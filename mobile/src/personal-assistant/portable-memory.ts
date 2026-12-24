@@ -13,7 +13,12 @@ const memoryFile = () => new File(Paths.document, 'orca-personal-memory.json')
 export function writePortableMemory(input: PortableMemoryInput): string {
   const file = memoryFile()
   file.create({ intermediates: true, overwrite: true })
-  file.writeSync(exportPortableMemory({ confirmed_preferences: input.confirmed_preferences }))
+  file.writeSync(
+    exportPortableMemory({
+      confirmed_preferences: input.confirmed_preferences,
+      routing_stats: input.routing_stats
+    })
+  )
   return file.uri
 }
 

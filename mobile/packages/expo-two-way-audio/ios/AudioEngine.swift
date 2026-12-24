@@ -31,7 +31,7 @@ class AudioEngine {
         case audioFormatError
     }
 
-    private let assistant: Bool
+    private var assistant: Bool
 
     init(assistant: Bool = false) throws {
         self.assistant = assistant
@@ -109,6 +109,14 @@ class AudioEngine {
         } catch {
             print("Could not set the audio session as active")
         }
+    }
+
+    // The category decides whether the session may play the assistant's voice, so an engine that is
+    // already running has to follow the mode JavaScript switches to after it was created.
+    func setAssistantMode(_ enabled: Bool) {
+        guard !isTornDown, assistant != enabled else { return }
+        assistant = enabled
+        setupAudioSession()
     }
 
     func setup() throws {

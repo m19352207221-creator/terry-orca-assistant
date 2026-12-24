@@ -30,6 +30,7 @@ export type Proposal = AssistantReplyData & {
   created: number
   target?: Target
   blocked?: string
+  routeReason?: string
 }
 export type Receipt = AssistantReceipt & {
   result?: string

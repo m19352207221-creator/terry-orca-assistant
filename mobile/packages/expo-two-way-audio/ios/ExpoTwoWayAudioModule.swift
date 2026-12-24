@@ -81,6 +81,9 @@ public class ExpoTwoWayAudioModule: Module {
 
         Function("useAssistantAudio") { (active: Bool) in
             self.assistantMode = active
+            // An engine created for the other mode keeps its category, which decides whether the
+            // session may play the assistant's voice at all.
+            self.audioEngine?.setAssistantMode(active)
         }
 
         AsyncFunction("readAssistantReply") { (text: String, promise: Promise) in
@@ -106,6 +109,7 @@ public class ExpoTwoWayAudioModule: Module {
         AsyncFunction("initialize") { () -> Bool in
             do {
                 if self.audioEngine != nil {
+                    self.audioEngine?.setAssistantMode(self.assistantMode)
                     return true
                 }
                 self.audioEngine = try AudioEngine(assistant: self.assistantMode)
@@ -174,6 +178,8 @@ public class ExpoTwoWayAudioModule: Module {
         Function("tearDown") {
             self.audioEngine?.tearDown()
             self.audioEngine = nil
+            // No utterance may outlive the session it was scheduled on.
+            DispatchQueue.main.async { [weak self] in self?.reader?.stop() }
         }
 
         Function("restart") {
@@ -284,6 +290,9 @@ public class ExpoTwoWayAudioModule: Module {
 
     private func setupAudioInterruptionCallback() {
         audioEngine?.onAudioInterruptionCallback = { [weak self] data in
+            // An interrupted route can silence the synthesizer without a delegate callback, which would
+            // leave JavaScript discarding the caller's speech until the watchdog. Stop it here.
+            DispatchQueue.main.async { [weak self] in self?.reader?.stop() }
             self?.sendEvent(
                 ON_AUDIO_INTERRUPTION_EVENT_NAME,
                 [

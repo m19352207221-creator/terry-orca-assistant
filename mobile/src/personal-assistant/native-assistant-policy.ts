@@ -1,3 +1,4 @@
+import { safeRoutingStats } from './routing-memory'
 import type { BotItem, BotItemStatus } from '../../../src/shared/bots/bot-items'
 
 export type AssistantPermission = 'suggest' | 'confirm' | 'pause' | 'cancel' | 'clarify'
@@ -136,6 +137,17 @@ export function evidenceText(items: readonly BotItem[], now = Date.now()): strin
     .join('\n')
 }
 
+export type RoutingStat = {
+  project: string
+  category: string
+  botId: string
+  successes: number
+  failures: number
+  reworks: number
+  lastUsed: number
+  requests?: string[]
+}
+
 export type PortableMemory = {
   version: 2
   source: { kind: 'orca-personal-memory'; label: string }
@@ -143,6 +155,7 @@ export type PortableMemory = {
   temporary_instruction: string | null
   project_context: Record<string, string>
   feedback: string[]
+  routing_stats?: RoutingStat[]
 }
 
 export type PortableMemoryInput = {
@@ -150,6 +163,7 @@ export type PortableMemoryInput = {
   temporary_instruction?: string | null
   project_context?: Record<string, string>
   feedback?: string[]
+  routing_stats?: RoutingStat[]
 }
 
 const confirmedLabel = 'user-confirmed'
@@ -196,7 +210,10 @@ export function exportPortableMemory(input: PortableMemoryInput): string {
           .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
           .map((item) => item.trim().slice(0, 300))
           .slice(0, 20)
-      : []
+      : [],
+    ...(input.routing_stats !== undefined
+      ? { routing_stats: safeRoutingStats(input.routing_stats) }
+      : {})
   }
   return JSON.stringify(memory, null, 2) + '\n'
 }
@@ -226,6 +243,7 @@ export function importPortableMemory(raw: string): PortableMemory {
   }
   const confirmed = safeMap(value.confirmed_preferences, 200)
   const project = safeMap(value.project_context, 300)
+  const routingStats = safeRoutingStats(value.routing_stats)
   const temporary =
     typeof value.temporary_instruction === 'string' &&
     value.temporary_instruction.trim().length <= 500
@@ -251,7 +269,8 @@ export function importPortableMemory(raw: string): PortableMemory {
     confirmed_preferences: confirmed,
     temporary_instruction: temporary,
     project_context: project,
-    feedback
+    feedback,
+    ...(value.routing_stats !== undefined ? { routing_stats: routingStats } : {})
   }
 }
 
@@ -265,7 +284,10 @@ export function modelUnavailableMessage(error: unknown): string {
 export function personalOnly(input: PortableMemory): PortableMemory {
   return {
     ...emptyPortableMemory(),
-    confirmed_preferences: safeMap(input.confirmed_preferences, 200)
+    confirmed_preferences: safeMap(input.confirmed_preferences, 200),
+    ...(input.routing_stats !== undefined
+      ? { routing_stats: safeRoutingStats(input.routing_stats) }
+      : {})
   }
 }
 
@@ -294,6 +316,9 @@ export function mergePreferences(current: PortableMemory, raw: string): Portable
       throw new Error('原偏好冲突')
     }
     next.confirmed_preferences[key] = value
+  }
+  if (input.routing_stats !== undefined) {
+    next.routing_stats = safeRoutingStats(input.routing_stats)
   }
   return next
 }

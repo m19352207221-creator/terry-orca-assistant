@@ -10608,6 +10608,12 @@
     "replaced": "已发送新版，以上为改口前的状态",
     "pause": "暂停事项",
     "cancel": "取消事项",
-    "open": "打开原事项与成果"
+    "open": "打开原事项与成果",
+    "routingLearning": "自动路由学习",
+    "learningPaused": "已暂停",
+    "learningEnabled": "已开启",
+    "resumeLearning": "恢复自动学习",
+    "pauseLearning": "暂停自动学习",
+    "routeBasis": "路由依据"
   }
 }

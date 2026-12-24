@@ -62,6 +62,26 @@ generation for the current device and plan, up to five minutes. The mobile servi
 checks the request, host event, item, version and digest before accepting the result.
 Use 保存清单文件 to save a copy from the native share sheet.
 
+## Automatic routing and learning
+
+Before planning, the host ranks only the approved, current, unpaused Home items. A
+single matching Bot is selected by title, requested terms and agent metadata. A
+tie is reported as ambiguous and causes no model call or dispatch. The route reason
+is shown with the proposal. A completed, failed or canceled receipt updates a
+small
+deduplicated statistic keyed by item UID, task category and Bot ID. It affects
+later ranking only for that same item and category, so one project cannot train
+another. The user can pause learning from the Personal Preferences panel. The
+stats are bounded, contain request IDs only for de-duplication, and contain no
+audio, chat body or credentials. Import checks the source and schema before it can
+replace routing stats.
+
+A proposal remains read-only. After one explicit confirmation, the existing owner
+comment RPC is used and the existing receipt observer remains the source of truth.
+This revision does not claim parallel multi-Bot execution or autonomous permission
+expansion. Complementary work that needs several Bots still asks for a narrower
+goal.
+
 ## Boundaries
 
 - The phone requests scoped item summaries from up to five eligible local Home rooms
@@ -103,9 +123,10 @@ Use 保存清单文件 to save a copy from the native share sheet.
   visible for review. Item files may predate a request. No dispatch or file URL
   is invented. Receipt history on the screen is per mount. Owner comments remain
   on the computer, and the original item is the durable record.
-- The portable JSON is version 2. Only confirmed_preferences persists from this UI.
-  temporary_instruction, project_context and feedback are empty on export.
-  Conflicting imports, invalid sources and nonempty temporary context are rejected.
+- The portable JSON is version 2. Only explicitly confirmed preferences and bounded,
+  deduplicated routing_stats persist from this UI. temporary_instruction,
+  project_context and feedback are empty on export. Conflicting imports, invalid
+  sources and nonempty temporary context are rejected.
 
 ## Components and licensing
 
