@@ -1,3 +1,4 @@
+import { runCodexPublicComparison } from '../../../codex/structured/session-lifecycle/codex-public-comparison'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
@@ -13,7 +14,7 @@ import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-s
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
+import { savedProviderTurns } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
 import {
   acpConversationTitleSyncDeps,
@@ -26,7 +27,6 @@ import {
 } from './structured-agent-at-rest-discovery'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
-import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
@@ -51,16 +51,6 @@ import type {
   StructuredAgentRuntimeRegistration
 } from './structured-agent-runtime-registration-types'
 
-function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProviderTurnReads {
-  const { readers } = context.journalDatabase
-  return {
-    hasProviderTurn: (sessionId, nativeId, sinceFence) =>
-      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
-    hasRecordedItem: (sessionId, itemId) =>
-      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
-  }
-}
-
 function optionalBackgroundCompaction(backgroundCompaction?: () => boolean): {
   backgroundCompaction?: () => boolean
 } {
@@ -76,7 +66,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
     refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
   }
-  return new CodexStructuredSessionAdapter({
+  const adapter = new CodexStructuredSessionAdapter({
     providerInvocation,
     resolveAccountKind: deps.resolveCodexAccountKind,
     atRestCommands: createCodexAtRestSkillCatalog({
@@ -92,7 +82,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
-          savedSession: savedProviderTurns(context),
+          savedSession: savedProviderTurns(context.journalDatabase.readers),
           ...(deps.prepareLaunchAccountHome
             ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
             : {}),
@@ -135,6 +125,10 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         context.deliverLifecycle(event)
       }
     }
+  })
+  return Object.assign(adapter, {
+    publicComparison: (input: Parameters<typeof runCodexPublicComparison>[0]) =>
+      runCodexPublicComparison(input, providerInvocation)
   })
 }
 
@@ -202,7 +196,7 @@ function createAcpAdapter(
   registerAcpRelayAgent(spec)
   return (context) => {
     const { deps, followUps } = context
-    const savedSession = savedProviderTurns(context)
+    const savedSession = savedProviderTurns(context.journalDatabase.readers)
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
     const rawPart = acpStructuredLaunchPart(spec, {

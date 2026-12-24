@@ -10708,6 +10708,23 @@
     "capabilityReadOnly": "只读权限",
     "capabilityProductionOutbound": "生产外发",
     "capabilitySource": "配置来源",
-    "capabilityUpdatedAt": "更新时间"
+    "capabilityUpdatedAt": "更新时间",
+    "publicComparisonUnavailable": "无法核对公开提交任务状态。",
+    "publicComparisonOneHost": "请仅连接用于验收的宿主。",
+    "publicComparisonConfirm": "确认只比对这两条公开提交标题？",
+    "publicComparisonBudget": "验收-Bot 只收到以上标题和提交标识。外部预算为 0。",
+    "publicComparisonSend": "确认发出",
+    "publicComparisonRunning": "任务已登记，等待答复",
+    "publicComparisonUnknown": "任务已登记，交付状态未知",
+    "publicComparisonAnswered": "已收到答复",
+    "publicComparisonFailed": "任务结束，未收到可核实答复",
+    "publicComparisonPaused": "已暂停",
+    "publicComparisonCanceled": "已取消",
+    "publicComparisonStopBody": "宿主会请求停止，迟到答复不会写入回执。",
+    "publicComparisonStopConfirm": "确认停止",
+    "publicComparisonPreview": "预览公开提交比对",
+    "publicComparisonStatus": "核对回执",
+    "publicComparisonPause": "暂停",
+    "publicComparisonCancel": "取消"
   }
 }

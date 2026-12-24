@@ -1,3 +1,4 @@
+import type { SavedProviderTurnReads } from './journal-provider-turn-saved'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -247,4 +248,15 @@ export function journalSqlReads(
 export async function personSentAfter(reads: JournalSqlReads, at: number): Promise<boolean> {
   const sentAt = await reads.latestPersonAcceptedAt()
   return sentAt !== null && sentAt > at
+}
+
+export function savedProviderTurns(
+  readers: Pick<JournalSqlReaderPool, 'point'>
+): SavedProviderTurnReads {
+  return {
+    hasProviderTurn: (sessionId, nativeId, sinceFence) =>
+      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
+    hasRecordedItem: (sessionId, itemId) =>
+      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
+  }
 }

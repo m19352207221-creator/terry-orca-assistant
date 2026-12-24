@@ -44,6 +44,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'speech.dictation.setup',
   'speech.assistant.checklist',
   'speech.assistant.plan',
+  'speech.assistant.publicComparison',
   'speech.dictation.start',
   'speech.models.delete',
   'speech.models.download',

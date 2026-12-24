@@ -1297,6 +1297,7 @@
     "skills.uploadChunk",
     "speech.assistant.checklist",
     "speech.assistant.plan",
+    "speech.assistant.publicComparison",
     "speech.dictation.cancel",
     "speech.dictation.chunk",
     "speech.dictation.finish",

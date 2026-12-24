@@ -6,6 +6,7 @@ import { PLANNER } from '../../../src/shared/rpc-contract/speech/assistant-call'
 import { Button, s } from './assistant-controls'
 import { AssistantPreferences } from './AssistantPreferences'
 import { TaskGraphCard } from './TaskGraphCard'
+import { PublicComparisonCard } from './PublicComparisonCard'
 import { useAssistantConversation } from './use-assistant-conversation'
 import type { HostCapabilityField } from './host-capability-protocol'
 export function NativeAssistantHome() {
@@ -380,6 +381,7 @@ export function NativeAssistantHome() {
         onCorrect={correct}
       />
       <AssistantPreferences memory={memory} setMemory={setMemory} setStatus={setStatus} />
+      {!inCall && <PublicComparisonCard />}
     </ScrollView>
   )
 }

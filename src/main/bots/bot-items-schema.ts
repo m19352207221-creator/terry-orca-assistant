@@ -6,6 +6,7 @@ import {
   type SqliteMigration,
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
+import { PUBLIC_COMPARISON_MIGRATION } from './assistant-public-comparison-schema'
 import { ASSISTANT_DISPATCH_RECEIPTS_MIGRATION } from './assistant-dispatch-receipts'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
@@ -167,7 +168,8 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
-  ASSISTANT_DISPATCH_RECEIPTS_MIGRATION
+  ASSISTANT_DISPATCH_RECEIPTS_MIGRATION,
+  PUBLIC_COMPARISON_MIGRATION
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only

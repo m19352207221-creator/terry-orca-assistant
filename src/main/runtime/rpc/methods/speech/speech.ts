@@ -3,6 +3,8 @@ import {
   ChecklistConfirm
 } from '../../../../../shared/rpc-contract/speech/assistant-call'
 import { defineMethod, type RpcContext } from '../../core'
+import { PublicComparisonRequest } from '../../../../../shared/rpc-contract/speech/public-comparison'
+import { itemsViewerOf } from '../bots-items-owner-person'
 import {
   DictationChunk,
   DictationHandle,
@@ -34,6 +36,24 @@ export function requireAssistantPhone({
 }
 
 export const SPEECH_METHODS = [
+  defineMethod({
+    name: 'speech.assistant.publicComparison',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PublicComparisonRequest,
+    handler: async (params, context) => {
+      const deviceId = requireAssistantPhone(context)
+      if (
+        context.callerScope?.kind !== 'mobile' ||
+        context.callerScope.delegated ||
+        itemsViewerOf(context) !== ''
+      ) {
+        throw new Error('public_comparison_owner_phone_required')
+      }
+      const { publicComparison } = await import('../../../../bots/assistant-public-comparison')
+      return publicComparison(context.runtime, deviceId, params)
+    }
+  }),
   defineMethod({
     name: 'speech.assistant.plan',
     permission: 'workspace',

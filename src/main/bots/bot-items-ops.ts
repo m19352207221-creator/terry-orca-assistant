@@ -53,6 +53,7 @@ export const BOT_ITEMS_OPS = [
   'ownerComment',
   'ownerCommentByRequest',
   'assistantDispatchSpent',
+  'publicComparisonReceipt',
   'ownerStatus',
   'ownerSnooze',
   'latestEventId',
