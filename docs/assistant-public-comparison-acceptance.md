@@ -34,3 +34,23 @@ The focused public-comparison suite passed five tests. Node and mobile type chec
 The live probe and report contain no Bot credentials, private content, production permissions,
 paired-device identifiers, or model answers. The existing desktop and Bot configuration remained
 in use and unchanged.
+
+## Owner-authorized regular Home trial
+
+The later one-time request `assistant-home-20261224-01` used the existing DSH Home after the owner
+authorized its normal account, permissions and possible charges. The Fork verified the registered
+target and both public commit titles, accepted the request on its authenticated loopback mobile
+RPC, and durably registered it before the installed Orca bridge sent one question to the specified
+Home. The installed host reported a completed send.
+
+The first readback treated the recipient as a direct session. The host had stored it against the
+Home's coordinated Run and sent the reply to the worker's Dispatch. The read-only recovery verified
+the Dispatch owner, the original message ID, the Home sender and the linked answer, then returned
+the answer through the Fork's mobile service. The local ledger retains the original message and reply
+IDs. This report omits those private IDs and the message body. The real send was issued once.
+The answer digest from a subsequent read-only mobile receipt matched the original reply. The
+target mailbox contained one message with the fixed request subject.
+Concurrency, unknown delivery and repeated submit after restart were tested with an offline carrier.
+
+This was a locally paired mobile service run. iPhone hardware, provider billing and execution
+isolation were outside this trial.

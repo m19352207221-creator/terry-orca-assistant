@@ -3,7 +3,13 @@ import {
   ChecklistConfirm
 } from '../../../../../shared/rpc-contract/speech/assistant-call'
 import { defineMethod, type RpcContext } from '../../core'
-import { PublicComparisonRequest } from '../../../../../shared/rpc-contract/speech/public-comparison'
+import {
+  HomeComparisonRequest,
+  PublicComparisonRequest,
+  PublicComparisonRpcRequest,
+  type HomeComparisonInput,
+  type HomeComparisonReply
+} from '../../../../../shared/rpc-contract/speech/public-comparison'
 import { itemsViewerOf } from '../bots-items-owner-person'
 import {
   DictationChunk,
@@ -35,12 +41,14 @@ export function requireAssistantPhone({
   return pairedDeviceId
 }
 
-export const SPEECH_METHODS = [
-  defineMethod({
+export function publicComparisonMethod(
+  homeComparison?: (params: HomeComparisonInput, deviceId: string) => Promise<HomeComparisonReply>
+) {
+  return defineMethod({
     name: 'speech.assistant.publicComparison',
     permission: 'workspace',
     share: 'not-shared',
-    params: PublicComparisonRequest,
+    params: PublicComparisonRpcRequest,
     handler: async (params, context) => {
       const deviceId = requireAssistantPhone(context)
       if (
@@ -50,10 +58,20 @@ export const SPEECH_METHODS = [
       ) {
         throw new Error('public_comparison_owner_phone_required')
       }
+      if (params.action === 'submit' || params.action === 'receipt') {
+        if (!homeComparison) {
+          throw new Error('public_comparison_home_disabled')
+        }
+        return homeComparison(HomeComparisonRequest.parse(params), deviceId)
+      }
       const { publicComparison } = await import('../../../../bots/assistant-public-comparison')
-      return publicComparison(context.runtime, deviceId, params)
+      return publicComparison(context.runtime, deviceId, PublicComparisonRequest.parse(params))
     }
-  }),
+  })
+}
+
+export const SPEECH_METHODS = [
+  publicComparisonMethod(),
   defineMethod({
     name: 'speech.assistant.plan',
     permission: 'workspace',

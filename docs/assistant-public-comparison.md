@@ -82,3 +82,25 @@ or confirms a turn.
 
 See the [sanitized acceptance report](assistant-public-comparison-acceptance.md) for the observed
 blockers and verified results.
+
+## One-time Home acceptance
+
+The regular desktop and phone route keeps its restricted admission checks. The local preflight
+launcher can also run the owner-authorized, fixed Home request `assistant-home-20261224-01`.
+It accepts only this request ID and the local paired phone minted for the run. The real Home and
+sending Dispatch are supplied locally as `ORCA_ASSISTANT_HOME_ACCEPTANCE_TARGET` and
+`ORCA_ASSISTANT_HOME_ACCEPTANCE_DISPATCH`. The Fork verifies the registered DSH Bot and its Home,
+checks the known carrier request, and writes a durable claim before invoking the installed Orca
+orchestration command with the named Home and question type. Only the pinned public commit identifiers,
+titles and comparison question enter the request body.
+
+`--home-submit-once` explicitly consumes the authorization. `--home-receipt` only reads the original
+request and its answer. The local SQLite ledger is outside the repository, under
+`orca-fork-acceptance` in the app-data directory. A consumed claim survives restarts and uncertain
+delivery. Retain that ledger. The read-only path correlates the host's original message ID and the
+answer on the verified sender's Dispatch. The launcher prints the answer digest and mail IDs,
+while the mobile service receives the full answer.
+
+This path uses the Bot's regular DSH conversation and current permissions. It can consume provider
+quota or incur charges. The prompt asks the Bot to limit its work to the public titles. It provides
+no sandbox guarantee.

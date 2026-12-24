@@ -1,6 +1,9 @@
 ﻿import {
+  HomeComparisonRequest,
+  HomeComparisonResult,
   PublicComparisonRequest,
   PublicComparisonResult,
+  type HomeComparisonInput,
   type PublicComparisonInput
 } from '../../../src/shared/rpc-contract/speech/public-comparison'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
@@ -32,4 +35,27 @@ export async function publicComparisonForPhone(
     throw new Error('public_comparison_receipt_mismatch')
   }
   return receipt
+}
+
+const homeComparison = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'speech.assistant.publicComparison',
+    method: 'speech.assistant.publicComparison',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('home-comparison', HomeComparisonResult)
+  })
+)
+
+export async function homeComparisonForPhone(
+  client: UnvalidatedRpcRequestPort,
+  input: HomeComparisonInput
+) {
+  const request = HomeComparisonRequest.parse(input)
+  return homeComparison.interpret(
+    await homeComparison.request(client, request, {
+      failWhenDisconnected: true,
+      timeoutMs: 120_000
+    })
+  )
 }

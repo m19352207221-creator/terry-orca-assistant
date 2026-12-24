@@ -18,9 +18,10 @@ const {
 } = require('../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 
 const args = process.argv.slice(2)
-if (args.length && (args.length !== 1 || args[0] !== '--inspect-local-target')) {
+const modes = ['--inspect-local-target', '--home-submit-once', '--home-receipt']
+if (args.length && (args.length !== 1 || !modes.includes(args[0]))) {
   throw new Error(
-    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target]'
+    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target|--home-submit-once|--home-receipt]'
   )
 }
 process.env.ORCA_BACKGROUND_LAUNCH = '1'
@@ -29,7 +30,7 @@ const cache = join(root, 'node_modules', '.cache')
 await mkdir(cache, { recursive: true })
 const bundle = await mkdtemp(join(cache, 'public-comparison-'))
 try {
-  if (!args.length && process.platform === 'win32') {
+  if (args[0] !== '--inspect-local-target' && process.platform === 'win32') {
     const addon = process.env.ORCA_PUBLIC_COMPARISON_WINDOWS_SECURITY
     if (!addon || !isAbsolute(addon) || basename(addon) !== ORCAD_WINDOWS_SECURITY_FILENAME) {
       throw new Error(
