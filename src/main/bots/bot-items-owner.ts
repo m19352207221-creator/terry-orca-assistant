@@ -1,4 +1,9 @@
 import { guardAssistantWrite, type AssistantGuard } from './bot-item-assistant-guard'
+import {
+  assistantDispatchSpent,
+  recordAssistantDispatchReceipt,
+  checkAssistantDispatchReservation
+} from './assistant-dispatch-receipts'
 // The owner's writes from the panel (desktop or phone): comments, which move a Needs you item to In
 // progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
 // waiting), and any status on any number of items, each
@@ -26,14 +31,13 @@ import {
 } from './bot-items-input'
 import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
 export type { BotItemOwnerStatusInput }
+import { readOwedItemMail } from './bot-items-mail-outbox'
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
 import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
-
-const OWED_MAIL_PAGE = 50
 
 export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
@@ -74,8 +78,25 @@ export class BotItemsOwner extends BotItemsWrites {
     }
     return this.transaction(() => {
       const item = this.requireItem(uid)
+      const reservation = assistantGuard?.reservation
+      const replay = reservation
+        ? checkAssistantDispatchReservation(
+            this.db,
+            item,
+            assistantGuard.botId,
+            requestId,
+            commentText,
+            reservation
+          )
+        : null
+      if (replay !== null) {
+        return { uid, eventId: replay }
+      }
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
+        if (reservation) {
+          throw new BotItemError('item_changed', 'Request ID is already used by an owner comment.')
+        }
         return { uid, eventId: made }
       }
       const question =
@@ -132,6 +153,9 @@ export class BotItemsOwner extends BotItemsWrites {
             })
           : []
       )
+      if (reservation && requestId) {
+        recordAssistantDispatchReceipt(this.db, requestId, item, reservation, eventId)
+      }
       this.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
       // (a Needs you comment in prose, or an ask already answered) there is no answer to wait on.
@@ -142,6 +166,10 @@ export class BotItemsOwner extends BotItemsWrites {
       }
       return { uid, eventId }
     })
+  }
+
+  assistantDispatchSpent(botId: string): number {
+    return assistantDispatchSpent(this.db, botId)
   }
 
   /** The bot's question event; the owner's own Needs you note is no question to answer. */
@@ -299,41 +327,13 @@ export class BotItemsOwner extends BotItemsWrites {
     return Number(row?.id ?? 0)
   }
 
-  /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
-   *  and chat. `through` is the page's last write, or null when none are left. */
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
-    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
-    const rows = this.db
-      .prepare(
-        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
-           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
-            ORDER BY action LIMIT ?)
-          ORDER BY id`
-      )
-      .all(afterAction, OWED_MAIL_PAGE)
-    const mails = new Map<string, BotItemMail>()
-    const items = new Map<string, BotItemRecord | null>()
-    let through: number | null = null
-    for (const row of rows) {
-      const event = eventRecordOf(row)
-      let item = items.get(event.itemUid)
-      if (item === undefined) {
-        item = this.get(event.itemUid)
-        items.set(event.itemUid, item)
-      }
-      through = Math.max(through ?? 0, Number(row.action))
-      if (item) {
-        const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
-        const mail = mails.get(key)
-        if (mail) {
-          mail.changes.push({ event, item })
-        } else {
-          mails.set(key, { id: event.id, ownerBotId, chatId, changes: [{ event, item }] })
-        }
-      }
-    }
-    return { mails: [...mails.values()], through }
+    return readOwedItemMail(
+      this.db,
+      afterAction,
+      this.canMutateSchema ? this.columns.event : null,
+      (uid) => this.get(uid)
+    )
   }
 
   markMailSent(eventIds: readonly number[]): void {

@@ -10632,6 +10632,7 @@
     "learningImport": "导入学习",
     "graphCompose": "生成任务图",
     "hostCapabilityMissing": "宿主未提供能力字段 ·",
+    "dispatchIsolationUnavailable": "当前宿主无法保证只读沙箱或禁用自动工具和子代理，跨 Bot 派工会被拒绝。",
     "hostCapabilityBlocked": "正式跨 Bot 派工不可用",
     "capabilityProjectVisibility": "公共或私人",
     "capabilityAcceptsDispatch": "是否接受项目派工",
@@ -10702,6 +10703,11 @@
     "graphCancelTitle": "取消整个任务图？",
     "graphStopBody": "电脑会更新在途事项并通知 Bot；已执行的动作不可撤回。",
     "graphPauseGo": "确认暂停",
-    "graphCancelGo": "确认取消"
+    "graphCancelGo": "确认取消",
+    "capabilityAllowedProjects": "项目白名单",
+    "capabilityReadOnly": "只读权限",
+    "capabilityProductionOutbound": "生产外发",
+    "capabilitySource": "配置来源",
+    "capabilityUpdatedAt": "更新时间"
   }
 }

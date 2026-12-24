@@ -1,3 +1,10 @@
+import {
+  ASSISTANT_DISPATCH_CONTRACT_VERSION,
+  ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS,
+  assistantDispatchRefusal,
+  readAssistantDispatchContract
+} from '../../../src/shared/assistant-dispatch/assistant-dispatch-contract'
+import { botsListRead } from '../bots/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { commentOnBotItem, readBotItem, setBotItemsStatus } from '../bots/items/bot-item-operations'
 import { availableWork } from './native-assistant-policy'
@@ -55,6 +62,37 @@ export function createOwnerDispatchAdapter(
   return {
     kind: 'orca-owner-rpc',
     async dispatch(request: DispatchRequest): Promise<DispatchAck> {
+      const listed = await botsListRead
+        .request(client, undefined, { failWhenDisconnected: true })
+        .then(botsListRead.interpret)
+        .catch(() => null)
+      const bot = listed?.accepted
+        ? listed.value.bots.find(({ id }) => id === request.botId)
+        : undefined
+      const contract = readAssistantDispatchContract(bot)
+      const now = Date.now()
+      if (
+        !bot ||
+        (request.expectedBotName !== undefined && bot.name !== request.expectedBotName) ||
+        bot.shareViewer ||
+        bot.paused ||
+        bot.permissionMode !== 'ask' ||
+        bot.projectId !== request.projectId ||
+        !bot.chatSessionId ||
+        bot.launch?.model !== request.model ||
+        bot.agent !== request.agent ||
+        request.sideEffect ||
+        contract.stated.productionOutbound !== false ||
+        !contract.stated.updatedAt ||
+        contract.stated.updatedAt > now ||
+        now - contract.stated.updatedAt >= ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS ||
+        assistantDispatchRefusal(contract, { ...request, outward: false })
+      ) {
+        return {
+          kind: 'refused',
+          reason: 'The host did not verify public, read-only dispatch for this Bot.'
+        }
+      }
       const read = await readBotItem(client, request.evidenceUid, { newest: true })
       if (read.kind !== 'read') {
         return { kind: 'refused', reason: '读取权限不足或无法连接' }
@@ -63,6 +101,8 @@ export function createOwnerDispatchAdapter(
       if (
         item.uid !== request.evidenceUid ||
         item.owner.botId !== request.botId ||
+        item.chat.kind !== 'home' ||
+        item.chat.id !== bot.chatSessionId ||
         !availableWork(item)
       ) {
         return { kind: 'refused', reason: '事项已暂停、归属或状态变化，请重新建议' }
@@ -75,7 +115,7 @@ export function createOwnerDispatchAdapter(
           botId: item.owner.botId,
           model: request.model,
           dispatch: {
-            contractVersion: 1,
+            contractVersion: ASSISTANT_DISPATCH_CONTRACT_VERSION,
             requestId: request.requestId,
             projectId: request.projectId,
             budget: request.budget,

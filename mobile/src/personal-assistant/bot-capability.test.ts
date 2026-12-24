@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { botExclusion, eligibleBots, type BotCapability } from './bot-capability'
+
+const now = 1735000000000
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+})
+afterEach(() => vi.restoreAllMocks())
 
 const entry = (patch: Partial<BotCapability> = {}): BotCapability => ({
   botId: 'bot-a',
@@ -8,6 +15,14 @@ const entry = (patch: Partial<BotCapability> = {}): BotCapability => ({
   agent: 'codex',
   paused: false,
   closed: false,
+  contractVersion: 2,
+  projectId: 'test-project',
+  privacyScope: 'public',
+  readOnly: true,
+  productionOutbound: false,
+  allowedProjectIds: ['test-project'],
+  source: 'owner-manifest',
+  updatedAt: now,
   privateProject: false,
   acceptsProjectDispatch: true,
   permissionMode: 'ask',

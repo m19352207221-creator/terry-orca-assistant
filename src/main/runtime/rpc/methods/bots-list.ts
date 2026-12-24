@@ -1,12 +1,15 @@
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import {
-  assistantDispatchBlockOf,
-  readAssistantDispatchLedger,
-  readAssistantDispatchManifest
+  assistantDispatchLegacyLedgerAbsent,
+  readAssistantDispatchManifest,
+  type AssistantDispatchManifest
 } from '../../../bots/assistant-dispatch-manifest'
+import { admitAssistantDispatch } from '../../../bots/assistant-dispatch-admission'
+import type { Bot } from '../../../../shared/bot-types'
+import { assistantDispatchAuthority } from './bots-assistant-dispatch-authority'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
@@ -46,21 +49,22 @@ export const BOT_LIST_METHOD = defineMethod({
     const ui = runtime.getUIState()
     const viewer = itemsViewerOf(context)
     // The owner's own view only: a teammate's shared copy never carries a dispatch contract.
-    const manifest = readAssistantDispatchManifest()
-    const ledger = manifest
-      ? readAssistantDispatchLedger()
-      : { version: 1 as const, spent: {}, requests: {} }
+    const manifest =
+      viewer === '' && listing.bots.length ? await readAssistantDispatchManifest() : null
+    const legacyLedgerAbsent = manifest ? await assistantDispatchLegacyLedgerAbsent() : false
     const webhooks = runtime.getWebhooks()
     const signInServer = orcaSignInServer(runtime)
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-      bots: listing.bots.map((bot) => ({
-        ...bot,
-        itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {},
-        ...assistantDispatchBlockOf({ botId: bot.id, manifest, ledger })
-      })),
+      bots: await Promise.all(
+        listing.bots.map(async (bot) => ({
+          ...bot,
+          itemsSeen: itemsSeenForViewer(viewer, bot),
+          itemActivityMarks: bot.itemActivityMarks ?? {},
+          ...(await listedDispatchContract(context, bot, manifest, legacyLedgerAbsent))
+        }))
+      ),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
@@ -76,3 +80,29 @@ export const BOT_LIST_METHOD = defineMethod({
     }
   }
 })
+
+async function listedDispatchContract(
+  context: RpcContext,
+  bot: Bot,
+  manifest: AssistantDispatchManifest | null,
+  legacyLedgerAbsent: boolean
+) {
+  if (!manifest?.bots.some((entry) => entry.botId === bot.id) || !bot.projectId) {
+    return {}
+  }
+  const args = {
+    authority: assistantDispatchAuthority(context, bot, legacyLedgerAbsent),
+    manifest,
+    request: { projectId: bot.projectId, budget: 0, outward: false },
+    now: Date.now()
+  }
+  if (!admitAssistantDispatch({ ...args, spent: 0 }).ok) {
+    return {}
+  }
+  const spent = await context.runtime.botItems
+    .store(false)
+    .assistantDispatchSpent(bot.id)
+    .catch(() => Number.NaN)
+  const admission = admitAssistantDispatch({ ...args, spent })
+  return admission.ok ? { assistantDispatch: admission.contract } : {}
+}

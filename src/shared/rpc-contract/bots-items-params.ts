@@ -1,3 +1,4 @@
+import { ASSISTANT_DISPATCH_CONTRACT_VERSION } from '../assistant-dispatch/assistant-dispatch-contract'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -212,7 +213,7 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
           // A cross-Bot assistant dispatch: the host re-checks every field against its own manifest.
           dispatch: z
             .strictObject({
-              contractVersion: z.literal(1),
+              contractVersion: z.literal(ASSISTANT_DISPATCH_CONTRACT_VERSION),
               requestId: z.string().min(8).max(96),
               projectId: z.string().min(1).max(256),
               budget: z.number().int().nonnegative(),

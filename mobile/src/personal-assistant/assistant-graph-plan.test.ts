@@ -1,8 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { planTaskGraph } from './assistant-graph-plan'
 import type { BotCapability } from './bot-capability'
 import type { Target } from './call-plan'
 import type { LearningEntry } from './routing-feedback'
+
+const now = 1735000000000
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+})
+afterEach(() => vi.restoreAllMocks())
 
 const target = (botId: string, bot: string, title: string): Target => ({
   bot,
@@ -40,6 +47,14 @@ const capability = (botId: string, patch: Partial<BotCapability> = {}): BotCapab
   agent: 'codex',
   paused: false,
   closed: false,
+  contractVersion: 2,
+  projectId: 'test-project',
+  privacyScope: 'public',
+  readOnly: true,
+  productionOutbound: false,
+  allowedProjectIds: ['test-project'],
+  source: 'owner-manifest',
+  updatedAt: now,
   privateProject: false,
   acceptsProjectDispatch: true,
   permissionMode: 'ask',
@@ -184,16 +199,13 @@ describe('task graph planning over the capability directory', () => {
     }
   })
 
-  it('marks an outward clause so it needs its own confirmation', () => {
+  it('refuses an outward clause under a read-only contract', () => {
     const result = plan({
       utterance: '整理评测，同时发送结论',
       scope: [target('review', '评测 Bot', '工具选型')],
       capabilities: [capability('review')]
     })
-    expect(result.kind).toBe('ready')
-    if (result.kind === 'ready') {
-      expect(result.graph.subtasks.map((subtask) => subtask.sideEffect)).toEqual([false, true])
-    }
+    expect(result.kind).toBe('refused')
   })
 
   it('refuses a Bot whose model or subscription is not confirmed', () => {

@@ -5,6 +5,7 @@ export type DispatchRequest = {
   requestId: string
   botId: string
   botName: string
+  expectedBotName?: string
   agent: string
   model: string
   goal: string

@@ -6,6 +6,7 @@ import {
   type SqliteMigration,
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
+import { ASSISTANT_DISPATCH_RECEIPTS_MIGRATION } from './assistant-dispatch-receipts'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
 import {
@@ -165,7 +166,8 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  ASSISTANT_DISPATCH_RECEIPTS_MIGRATION
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
@@ -324,13 +326,7 @@ export type BotItemEventRecord = {
   createdAt: number
 }
 
-/** One owed mail: what one write changed on one chat's items. Its id is its first event's. */
-export type BotItemMail = {
-  id: number
-  ownerBotId: string
-  chatId: string
-  changes: { event: BotItemEventRecord; item: BotItemRecord }[]
-}
+export type { BotItemMail } from './bot-items-mail-outbox'
 
 export type BotItemReassignTarget =
   | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }

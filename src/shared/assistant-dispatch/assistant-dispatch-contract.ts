@@ -1,7 +1,7 @@
 /**
  * What a host must state about a Bot before the personal assistant may hand it a project subtask.
  *
- * Version 1. Every field is read with its exact type: a field the host leaves out, states with
+ * Version 2. Every field is read with its exact type: a field the host leaves out, states with
  * another type, or states as `unknown` refuses dispatch. Nothing is inferred from a Bot's name, its
  * online state or any chat content. The host enforces the same contract where the Bot's comment is
  * admitted, so a phone that misreads a record still cannot dispatch.
@@ -10,7 +10,8 @@
 /** The key a `bots.list` bot record carries its contract under. */
 export const ASSISTANT_DISPATCH_KEY = 'assistantDispatch'
 
-export const ASSISTANT_DISPATCH_CONTRACT_VERSION = 1
+export const ASSISTANT_DISPATCH_CONTRACT_VERSION = 2
+export const ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 export const ASSISTANT_DISPATCH_FIELDS = [
   'privacyScope',
@@ -87,7 +88,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isAmount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 const isUnknownWord = (value: unknown): boolean => value === 'unknown'
 
@@ -220,7 +221,7 @@ export function assistantDispatchRefusal(
   if (!contract.allowedProjectIds.includes(requirement.projectId)) {
     return { code: 'project-not-allowed', message: '项目不在派工白名单' }
   }
-  if (!Number.isInteger(requirement.budget) || requirement.budget < 0) {
+  if (!Number.isSafeInteger(requirement.budget) || requirement.budget < 0) {
     return { code: 'budget-exceeded', message: '子任务预算无效' }
   }
   if (contract.budgetUsed + requirement.budget > contract.budgetLimit) {

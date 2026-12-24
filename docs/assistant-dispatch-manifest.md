@@ -1,28 +1,35 @@
-# Assistant dispatch manifest
+﻿# Assistant dispatch manifest
 
-The host reads `assistant-dispatch-manifest.json` from its canonical user-data directory. The
-manifest is an owner or administrator capability statement. A Bot is dispatchable only when every
-version-1 field is present with the exact type and the Bot's bound `projectId` is in the allowlist.
-Missing or `unknown` values reject dispatch.
+Version 2 requires a host-owned `assistant-dispatch-manifest.json` in the canonical user-data directory.
+Use the Bot ID and project ID from host records. An item number cannot identify a project.
+Set `projectUpdatedAt` to the project's current host revision and `updatedAt` to the manifest
+publication time, both in Unix milliseconds. The manifest expires after seven days. Future-dated
+manifests, a changed project revision, shared callers or Bot ACLs, and unknown visibility are refused.
 
-`docs/assistant-dispatch-manifest.example.json` is an independent acceptance fixture. It names only
-`验收-Bot`, permits public read-only work for project `367`, has a zero budget, and disables
-production outbound actions. Copying the file is not a production enablement step because the Bot
-ID and project ID must match the host's real records.
+The example is inert. It describes one acceptance Bot with a zero budget in a single project using
+placeholder IDs and timestamps. Remove the manifest or its Bot entry to revoke future requests.
 
-To revoke the capability, remove the Bot entry or remove the manifest file, then restart or refresh
-the host. The host will reject new requests even when a phone still has a stale directory. Existing
-owner comments cannot be recalled by revocation, so inspect the request and receipt before enabling
-any manifest.
+## Live acceptance is blocked
 
-The manifest grants no private-chat access, file writes, skills, commands, payments, or delegation.
-The low-risk smoke reads only public Fork commit metadata and the current test summary, and returns
-three risks through the real owner RPC. Do not use a manifest with a positive budget or
-`productionOutbound: true` for that smoke.
+Orca's project catalog currently provides ID and revision but no authoritative public-project ACL.
+The owner RPC checks the real host records, and refuses when it cannot verify public visibility.
+A public repository does not establish that its Orca project or Home is public.
 
-The coordinator's smoke entry point is
-`mobile/src/personal-assistant/assistant-cross-bot-smoke.ts`. Build the normal paired RPC client,
-construct the real `orca-owner-rpc` adapter, and call `runCrossBotSmoke` once with the acceptance
-Bot ID, item UID, project ID `367`, and a fresh request ID. The function rejects synthetic adapters,
-uses scope `public-project-readonly`, budget `0`, and returns the owner RPC receipt plus the matching
-observation. Do not call it from CI or run it automatically.
+The regular Home owner-comment path cannot disable automatic tools, connectors, or subagents for a
+single request. Ask mode is required, but offers no sandbox guarantee. The Fork refuses delivery
+until that path can enforce tool-free execution. The mobile adapter checks the host contract before
+opening the target item. The smoke entry takes the currently configured model, the acceptance Bot
+ID and Home item UID, the real host project ID, a request ID and two public commit descriptions.
+Do not substitute an orchestration message for the Fork smoke.
+
+## Budget and receipts
+
+The item database stores one receipt per request ID, including zero-budget requests. SQLite takes
+a write lock before checking the committed spend and writes the receipt, the owner comment and its
+mail outbox entry in one transaction. A matching retry returns the original event. A reused ID with
+different content, destination or budget is refused. A failure to commit leaves no comment or charge.
+Once the outbox commits, later mail failures retain the receipt and charge for retry. An event ID
+acknowledges durable local queuing. It does not prove the Bot received the task or returned an answer.
+
+A legacy JSON ledger, including an unreadable or incomplete one, blocks dispatch. Preserve it for
+reconciliation. Removing it discards evidence of earlier requests and is not a budget reset procedure.

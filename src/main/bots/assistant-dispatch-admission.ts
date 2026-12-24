@@ -1,17 +1,14 @@
-// Where the host enforces the assistant dispatch contract: the same gate the phone runs, run again
-// on the facts the host itself holds, before an assistant comment is admitted.
 import {
   ASSISTANT_DISPATCH_CONTRACT_VERSION,
+  ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS,
   assistantDispatchRefusal,
   readAssistantDispatchContract,
   type AssistantDispatchContract,
   type AssistantDispatchRefusal
 } from '../../shared/assistant-dispatch/assistant-dispatch-contract'
-import {
-  assistantDispatchBlockOf,
-  type AssistantDispatchLedger,
-  type AssistantDispatchManifest
-} from './assistant-dispatch-manifest'
+import type { Bot } from '../../shared/bot-types'
+import type { Project } from '../../shared/project/project-types'
+import type { AssistantDispatchManifest } from './assistant-dispatch-manifest'
 
 export type AssistantDispatchRequest = {
   contractVersion: number
@@ -23,66 +20,106 @@ export type AssistantDispatchRequest = {
   scope: 'public-project-readonly'
 }
 
-export type AssistantDispatchAdmission =
+type DispatchBot = Pick<
+  Bot,
+  'id' | 'projectId' | 'paused' | 'permissionMode' | 'shareViewer' | 'shares' | 'members'
+>
+
+export type AssistantDispatchAuthority = {
+  bot: DispatchBot | undefined
+  project: Pick<Project, 'id' | 'updatedAt'> | undefined
+  ownerView: boolean
+  projectVisibility: 'public' | 'private' | 'unknown'
+  toolFreeDelivery: boolean
+  legacyLedgerAbsent: boolean
+}
+
+type Admission =
   | { ok: true; contract: AssistantDispatchContract }
   | { ok: false; refusal: AssistantDispatchRefusal }
 
-const refuse = (
-  code: AssistantDispatchRefusal['code'],
-  message: string
-): AssistantDispatchAdmission => ({ ok: false, refusal: { code, message } })
+const refuse = (code: AssistantDispatchRefusal['code'], message: string): Admission => ({
+  ok: false,
+  refusal: { code, message }
+})
 
-/**
- * Admits one assistant dispatch against the host's own manifest and ledger, never against what a
- * client claims. A refusal here is final: the comment is not stored.
- */
 export function admitAssistantDispatch(args: {
-  bot: { id: string; projectId?: string; paused: boolean } | undefined
+  authority: AssistantDispatchAuthority
   manifest: AssistantDispatchManifest | null
-  ledger: AssistantDispatchLedger
-  request: AssistantDispatchRequest
-  hasAttachments: boolean
-  hasSkills: boolean
-}): AssistantDispatchAdmission {
-  const { bot, request } = args
-  if (!bot) {
-    return refuse('no-contract', '找不到目标 Bot')
+  request: Pick<AssistantDispatchRequest, 'projectId' | 'budget' | 'outward'>
+  now: number
+  spent: number
+}): Admission {
+  const { authority, manifest, request, now, spent } = args
+  const { bot, project } = authority
+  const entry = manifest?.bots.find((candidate) => candidate.botId === bot?.id)
+  if (!bot || !manifest || !entry) {
+    return refuse('no-contract', 'No owner manifest for this Bot.')
   }
-  if (bot.paused) {
-    return refuse('dispatch-refused', 'Bot 已暂停')
+  if (manifest.version !== ASSISTANT_DISPATCH_CONTRACT_VERSION) {
+    return refuse('unsupported-version', 'Unsupported owner manifest version.')
   }
-  if (request.contractVersion !== ASSISTANT_DISPATCH_CONTRACT_VERSION) {
-    return refuse('unsupported-version', '请求的合同版本不受支持')
+  if (
+    manifest.updatedAt > now ||
+    now - manifest.updatedAt >= ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS
+  ) {
+    return refuse('dispatch-refused', 'Owner manifest is expired or future-dated.')
   }
-  if (request.readOnly !== true) {
-    return refuse('not-read-only', '只读派工必须声明 readOnly')
+  if (
+    !project ||
+    project.id !== bot.projectId ||
+    project.id !== entry.projectId ||
+    project.id !== request.projectId ||
+    project.updatedAt !== entry.projectUpdatedAt ||
+    project.updatedAt > manifest.updatedAt
+  ) {
+    return refuse(
+      'project-not-allowed',
+      'Host project binding or revision differs from the manifest.'
+    )
   }
-  if (request.scope !== 'public-project-readonly' || request.requestId.length < 8) {
-    return refuse('dispatch-refused', '娲惧伐璇锋眰缂哄皯鍚堝悓鑼冨洿鎴栬姹傛爣璇?')
+  if (!authority.ownerView || bot.shareViewer || bot.shares?.length || bot.members.length) {
+    return refuse(
+      'private-scope',
+      'The caller or Bot ACL is outside the owner-only dispatch scope.'
+    )
   }
-  if (args.hasAttachments || args.hasSkills) {
-    return refuse('not-read-only', '只读派工不得携带附件或技能')
+  if (authority.projectVisibility !== 'public') {
+    return refuse('private-scope', 'The host cannot verify that this project is public.')
   }
-  // The Bot's own bound project is a real host fact; a dispatch may only name that project.
-  if (!bot.projectId) {
-    return refuse('project-not-allowed', 'Bot 未绑定项目，无法核对派工项目')
+  if (bot.paused || bot.permissionMode !== 'ask' || entry.readOnly !== true) {
+    return refuse('not-read-only', 'Dispatch requires an active read-only Bot in Ask mode.')
   }
-  if (bot.projectId !== request.projectId) {
-    return refuse('project-not-allowed', '派工项目与 Bot 绑定的项目不一致')
+  if (request.outward || entry.productionOutbound !== false) {
+    return refuse(
+      'outbound-disabled',
+      'Read-only dispatch requires production outbound to be disabled.'
+    )
   }
-  const block = assistantDispatchBlockOf({
-    botId: bot.id,
-    manifest: args.manifest,
-    ledger: args.ledger
-  })
-  const read = readAssistantDispatchContract(block)
-  const refusal = assistantDispatchRefusal(read, {
-    projectId: request.projectId,
-    budget: request.budget,
-    outward: request.outward
-  })
-  if (refusal) {
-    return { ok: false, refusal }
+  if (!authority.toolFreeDelivery) {
+    return refuse(
+      'not-read-only',
+      'This owner-comment route cannot disable automatic tools and workers.'
+    )
   }
-  return { ok: true, contract: read.stated as AssistantDispatchContract }
+  if (!authority.legacyLedgerAbsent || !Number.isSafeInteger(spent) || spent < 0) {
+    return refuse('dispatch-refused', 'The dispatch budget ledger is unavailable.')
+  }
+  const contract: AssistantDispatchContract = {
+    version: manifest.version,
+    privacyScope: entry.privacyScope,
+    acceptsProjectDispatch: entry.acceptsProjectDispatch,
+    budgetLimit: entry.budgetLimit,
+    budgetUsed: entry.budgetUsed + spent,
+    allowedProjectIds: entry.allowedProjectIds,
+    readOnly: entry.readOnly,
+    productionOutbound: entry.productionOutbound,
+    source: 'owner-manifest',
+    updatedAt: manifest.updatedAt
+  }
+  const refusal = assistantDispatchRefusal(
+    readAssistantDispatchContract({ assistantDispatch: contract }),
+    request
+  )
+  return refusal ? { ok: false, refusal } : { ok: true, contract }
 }

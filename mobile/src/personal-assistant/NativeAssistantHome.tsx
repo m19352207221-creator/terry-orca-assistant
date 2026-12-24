@@ -20,15 +20,15 @@ export function NativeAssistantHome() {
   }
   const router = useRouter()
   const capabilityFieldLabels: Record<HostCapabilityField, string> = {
-    privacyScope: t('assistant.capabilityPrivacyScope', 'public/private privacy scope'),
-    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', 'accepts project dispatch'),
-    budgetLimit: t('assistant.capabilityBudgetLimit', 'budget limit'),
-    budgetUsed: t('assistant.capabilityBudgetUsed', 'budget used'),
-    allowedProjectIds: t('assistant.capabilityAllowedProjects', 'allowed project IDs'),
-    readOnly: t('assistant.capabilityReadOnly', 'read-only capability'),
-    productionOutbound: t('assistant.capabilityProductionOutbound', 'production outbound'),
-    source: t('assistant.capabilitySource', 'manifest source'),
-    updatedAt: t('assistant.capabilityUpdatedAt', 'contract update time')
+    privacyScope: t('assistant.capabilityProjectVisibility', '公共或私人'),
+    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', '是否接受项目派工'),
+    budgetLimit: t('assistant.capabilityBudgetLimit', '预算上限'),
+    budgetUsed: t('assistant.capabilityBudgetUsed', '已用额度'),
+    allowedProjectIds: t('assistant.capabilityAllowedProjects', '项目白名单'),
+    readOnly: t('assistant.capabilityReadOnly', '只读权限'),
+    productionOutbound: t('assistant.capabilityProductionOutbound', '生产外发'),
+    source: t('assistant.capabilitySource', '配置来源'),
+    updatedAt: t('assistant.capabilityUpdatedAt', '更新时间')
   }
   const {
     session,
@@ -168,6 +168,14 @@ export function NativeAssistantHome() {
               )}
             </View>
           </>
+        )}
+        {hostUnstated && (
+          <Text style={s.meta}>
+            {t(
+              'assistant.dispatchIsolationUnavailable',
+              '当前宿主无法保证只读沙箱或禁用自动工具和子代理，跨 Bot 派工会被拒绝。'
+            )}
+          </Text>
         )}
         {hostUnstated && (
           <Text style={s.meta}>

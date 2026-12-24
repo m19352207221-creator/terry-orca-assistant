@@ -1,3 +1,4 @@
+import type { ASSISTANT_DISPATCH_CONTRACT_VERSION } from '../../../../src/shared/assistant-dispatch/assistant-dispatch-contract'
 // The owner's item calls from the phone: the host the route reaches (a paired server's too) reads and
 // changes the bot's items. Only a comment carries a request id (where the host takes one), so only a
 // comment's Retry is safe after a dropped reply.
@@ -242,7 +243,7 @@ export function commentOnBotItem(
       botId: string
       model: string
       dispatch?: {
-        contractVersion: 1
+        contractVersion: typeof ASSISTANT_DISPATCH_CONTRACT_VERSION
         requestId: string
         projectId: string
         budget: number

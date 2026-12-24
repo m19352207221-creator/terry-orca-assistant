@@ -1,6 +1,12 @@
 import { BotItemError } from './bot-item-error'
 import type { BotItemRecord } from './bot-items-schema'
-export type AssistantGuard = { version: number; botId: string; replaces?: string }
+import type { AssistantDispatchReservation } from './assistant-dispatch-receipts'
+export type AssistantGuard = {
+  version: number
+  botId: string
+  replaces?: string
+  reservation?: AssistantDispatchReservation
+}
 export function guardAssistantWrite(
   store: { ownerCommentByRequest(uid: string, id: string): number | null },
   item: BotItemRecord,

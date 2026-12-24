@@ -1,16 +1,18 @@
-{
-  "version": 1,
-  "updatedAt": 1735000000000,
+﻿{
+  "version": 2,
+  "updatedAt": 0,
   "bots": [
     {
-      "botId": "验收-Bot",
+      "botId": "<acceptance-bot-host-id>",
+      "projectId": "<host-project-id>",
+      "projectUpdatedAt": 0,
       "privacyScope": "public",
       "acceptsProjectDispatch": true,
       "readOnly": true,
       "productionOutbound": false,
       "budgetLimit": 0,
       "budgetUsed": 0,
-      "allowedProjectIds": ["367"]
+      "allowedProjectIds": ["<host-project-id>"]
     }
   ]
 }

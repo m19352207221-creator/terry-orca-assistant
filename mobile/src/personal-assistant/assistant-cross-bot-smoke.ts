@@ -1,28 +1,36 @@
 import type { DispatchAdapter, DispatchAck, Observation } from './multi-bot-scheduler-types'
 
 export const CROSS_BOT_SMOKE_SCOPE = 'public-project-readonly' as const
-export const CROSS_BOT_SMOKE_GOAL =
-  'Read only the public Fork commit ba1c94cbfda8db3dff72661211c143a91a465c9c and this round test summary; return exactly three risks.'
-
 export type CrossBotSmokeRequest = {
   requestId: string
   botId: string
   evidenceUid: string
   projectId: string
+  model: string
+  publicCommitDescriptions: readonly [string, string]
 }
 
 /** Builds the fixed, zero-budget request used by the coordinator's one real smoke run. */
 export function crossBotSmokeDispatchRequest(input: CrossBotSmokeRequest) {
+  const evidence = input.publicCommitDescriptions.map((description) => description.trim())
+  if (evidence.some((description) => !description || description.length > 500)) {
+    throw new Error('Provide two public commit descriptions of at most 500 characters each')
+  }
   return {
-    graphId: 'assistant-smoke-367',
+    graphId: 'assistant-smoke',
     revision: 1,
     subtaskId: 'smoke-1',
     requestId: input.requestId,
     botId: input.botId,
     botName: '验收-Bot',
     agent: 'codex',
-    model: 'MiniMax-Code',
-    goal: CROSS_BOT_SMOKE_GOAL,
+    model: input.model,
+    expectedBotName: '验收-Bot',
+    goal: [
+      'Compare only the two supplied public commit descriptions and return three differences or risks.',
+      'Do not use tools, access files or chats, send externally, delegate, or incur any additional spend.',
+      JSON.stringify(evidence)
+    ].join('\n'),
     evidenceUid: input.evidenceUid,
     projectId: input.projectId,
     scope: CROSS_BOT_SMOKE_SCOPE,

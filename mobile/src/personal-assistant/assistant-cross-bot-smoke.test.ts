@@ -7,7 +7,9 @@ describe('cross-Bot smoke entry', () => {
       requestId: 'smoke-request-0001',
       botId: 'acceptance',
       evidenceUid: 'item-367',
-      projectId: '367'
+      projectId: 'host-project-id',
+      model: 'configured-model',
+      publicCommitDescriptions: ['First public commit', 'Second public commit']
     })
     expect(request).toMatchObject({
       permission: 'read-only',
@@ -27,7 +29,9 @@ describe('cross-Bot smoke entry', () => {
           requestId: 'smoke-request-0001',
           botId: 'acceptance',
           evidenceUid: 'item-367',
-          projectId: '367'
+          projectId: 'host-project-id',
+          model: 'configured-model',
+          publicCommitDescriptions: ['First public commit', 'Second public commit']
         }
       )
     ).rejects.toThrow('real orca-owner-rpc')

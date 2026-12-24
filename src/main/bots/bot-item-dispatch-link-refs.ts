@@ -42,6 +42,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   nextWaitingCheckBackAt: 'neutral',
   usageLimitWaitUids: 'neutral',
   ownerCommentByRequest: 'neutral',
+  assistantDispatchSpent: 'neutral',
   latestEventId: 'neutral',
   owedMail: 'neutral',
   owedCommentAttachmentUploads: 'neutral',

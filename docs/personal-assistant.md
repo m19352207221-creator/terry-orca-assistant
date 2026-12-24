@@ -87,7 +87,8 @@ goal.
 The multi-Bot task graph reads the versioned `assistantDispatch` contract from the host's owner-view
 `bots.list` records. It requires privacy scope, dispatch consent, budget limit and usage, project
 allowlists, read-only and outbound flags, source and update time. Missing or unknown fields exclude
-the Bot. The host repeats admission before each owner RPC comment. The protocol, revocation rules and
+the Bot. The host repeats admission before each owner RPC comment. Live dispatch stays blocked until the host can verify a public
+project ACL and enforce tool-free delivery. Ask mode provides no sandbox guarantee. The protocol, revocation rules and
 acceptance fixture are in [mobile/docs/host-capability-protocol.md](../mobile/docs/host-capability-protocol.md)
 and [docs/assistant-dispatch-manifest.md](assistant-dispatch-manifest.md).
 
@@ -181,4 +182,4 @@ exercise an in-memory Orca item store with outbound mail disabled. They do not r
 a phone, a subscription, real items or recorded audio. Validate the native audio
 route and live Bot separately before distributing. To roll back, build both
 clients from the parent commit or revert the feature commit on a new branch.
-Previously sent item comments are unaffected. No new database schema is required.
+Previously sent item comments remain in the host item database. Keep the receipt table and legacy ledger when rolling back.

@@ -7,7 +7,7 @@ import {
 
 const complete = {
   assistantDispatch: {
-    version: 1,
+    version: 2,
     privacyScope: 'public',
     acceptsProjectDispatch: true,
     budgetLimit: 0,
@@ -22,7 +22,7 @@ const complete = {
 
 describe('assistantDispatch contract', () => {
   it('requires every versioned field and rejects unknown values', () => {
-    const missing = readAssistantDispatchContract({ assistantDispatch: { version: 1 } })
+    const missing = readAssistantDispatchContract({ assistantDispatch: { version: 2 } })
     expect(completeAssistantDispatchContract(missing)).toBeNull()
     expect(missing.missing).toContain('privacyScope')
 

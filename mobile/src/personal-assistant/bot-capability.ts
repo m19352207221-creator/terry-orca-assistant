@@ -1,3 +1,8 @@
+import {
+  ASSISTANT_DISPATCH_CONTRACT_VERSION,
+  ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS
+} from '../../../src/shared/assistant-dispatch/assistant-dispatch-contract'
+
 export type BotCapability = {
   contractVersion?: number | null
   botId: string
@@ -15,7 +20,7 @@ export type BotCapability = {
   permissionMode: string | null
   budgetLimit: number | null
   budgetUsed: number | null
-  allowedProjectIds?: string[] | null
+  allowedProjectIds?: readonly string[] | null
   readOnly?: boolean | 'unknown'
   productionOutbound?: boolean | 'unknown'
   source?: 'owner-manifest' | 'host-config' | null
@@ -34,63 +39,42 @@ export type BotExclusion = { botId: string; botName: string; reason: string }
 
 /** One reason a Bot may not take a subtask, or null when it may. */
 export function botExclusion(entry: BotCapability, requirement: SubtaskRequirement): string | null {
-  if (
-    entry.contractVersion !== undefined &&
-    entry.contractVersion !== null &&
-    entry.contractVersion !== 1
-  ) {
-    return 'Unsupported assistantDispatch contract version'
-  }
   if (entry.paused) {
     return '已暂停'
   }
   if (entry.closed) {
     return '已关闭或离线'
   }
-  if (
-    entry.privateProject !== false ||
-    (entry.contractVersion !== undefined &&
-      entry.contractVersion !== null &&
-      entry.privacyScope !== 'public')
-  ) {
+  if (entry.privateProject !== false) {
     return entry.privateProject === true
       ? '私人或仅可查看的 Bot 不参与派工'
       : '无法核对是否为私人项目'
   }
-  if (
-    entry.contractVersion !== undefined &&
-    entry.contractVersion !== null &&
-    entry.readOnly !== true
-  ) {
-    return entry.readOnly === false
-      ? 'Dispatch is not read-only'
-      : 'Read-only capability is unknown'
+  if (entry.contractVersion !== ASSISTANT_DISPATCH_CONTRACT_VERSION) {
+    return 'Unsupported assistantDispatch contract version'
   }
+  if (entry.privacyScope !== 'public' || entry.readOnly !== true) {
+    return 'Public read-only capability is required'
+  }
+  const now = Date.now()
   if (
-    entry.contractVersion !== undefined &&
-    entry.contractVersion !== null &&
-    (!entry.source ||
-      entry.updatedAt === null ||
-      !entry.allowedProjectIds ||
-      entry.productionOutbound === undefined)
+    !entry.source ||
+    !entry.updatedAt ||
+    entry.updatedAt > now ||
+    now - entry.updatedAt >= ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS
   ) {
-    return 'Assistant dispatch contract fields are incomplete'
+    return 'Assistant dispatch contract is incomplete or expired'
   }
   const projectId = requirement.projectId ?? entry.projectId
   if (
-    entry.contractVersion !== undefined &&
-    entry.contractVersion !== null &&
-    (!projectId || !entry.allowedProjectIds?.includes(projectId))
+    !projectId ||
+    projectId !== entry.projectId ||
+    !entry.allowedProjectIds?.includes(projectId)
   ) {
     return 'Project is outside the dispatch allowlist'
   }
-  if (
-    entry.contractVersion !== undefined &&
-    entry.contractVersion !== null &&
-    requirement.outward &&
-    entry.readOnly === true
-  ) {
-    return 'Read-only dispatch cannot perform outward actions'
+  if (requirement.outward || entry.productionOutbound !== false) {
+    return 'Read-only dispatch requires production outbound to be disabled'
   }
   if (entry.acceptsProjectDispatch !== true) {
     return entry.acceptsProjectDispatch === false

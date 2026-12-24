@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { phoneBotSchema } from '../bots/host-bots-operations'
 import type { HomeBotRow } from '../home/bots/home-bot-rows'
@@ -6,6 +6,13 @@ import { botCapabilityDirectory } from './assistant-capability-directory'
 import { eligibleBots } from './bot-capability'
 import { planTaskGraph } from './assistant-graph-plan'
 import type { Target } from './call-plan'
+
+const now = 1735000000000
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+})
+afterEach(() => vi.restoreAllMocks())
 
 const HOST = 'host-1'
 const requirement = { permission: 'read-only', budget: 1, projectId: 'project-367' } as const
@@ -91,7 +98,7 @@ const directory = (rows: readonly HomeBotRow[], readable: readonly string[] = []
   botCapabilityDirectory(rows, HOST, new Set(readable))
 
 const stated = {
-  version: 1,
+  version: 2,
   privacyScope: 'public',
   acceptsProjectDispatch: true,
   budgetLimit: 5,
@@ -100,7 +107,7 @@ const stated = {
   readOnly: true,
   productionOutbound: false,
   source: 'owner-manifest',
-  updatedAt: 2
+  updatedAt: now
 }
 
 describe('capability directory over real bots.list records', () => {

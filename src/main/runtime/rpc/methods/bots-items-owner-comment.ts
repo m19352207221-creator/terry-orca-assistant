@@ -3,11 +3,12 @@ import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-ses
 import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
 import { admitAssistantDispatch } from '../../../bots/assistant-dispatch-admission'
+import { ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS } from '../../../../shared/assistant-dispatch/assistant-dispatch-contract'
 import {
-  readAssistantDispatchLedger,
-  readAssistantDispatchManifest,
-  recordAssistantDispatchSpend
+  assistantDispatchLegacyLedgerAbsent,
+  readAssistantDispatchManifest
 } from '../../../bots/assistant-dispatch-manifest'
+import { assistantDispatchAuthority } from './bots-assistant-dispatch-authority'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -35,29 +36,9 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
-    const dispatch = params.assistantGuard?.dispatch
-    if (dispatch) {
-      const { runtime } = context
-      const admission = admitAssistantDispatch({
-        bot: runtime.bots.list().find((entry) => entry.id === item.ownerBotId),
-        manifest: readAssistantDispatchManifest(),
-        ledger: readAssistantDispatchLedger(),
-        request: dispatch,
-        hasAttachments:
-          !!params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME),
-        hasSkills: !!params.skills?.length
-      })
-      if (!admission.ok) {
-        throw new BotItemError(
-          'not_owner',
-          `Assistant dispatch refused (${admission.refusal.code}): ${admission.refusal.message}`
-        )
-      }
-    }
-    const eventId = await postOwnerComment(store, item, params, context, actor)
-    if (dispatch && eventId !== null) {
-      recordAssistantDispatchSpend(item.ownerBotId, dispatch.budget, dispatch.requestId)
-    }
+    const eventId = params.assistantGuard?.dispatch
+      ? await postAssistantDispatch(store, item, params, context, actor)
+      : await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
     void botItems
@@ -66,6 +47,79 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     return { eventId: eventId === null ? null : botItemEventId(eventId) }
   }
 })
+
+async function postAssistantDispatch(
+  store: BotItemsRemote,
+  item: BotItemRecord,
+  params: z.output<typeof BotItemsOwnerComment>,
+  context: RpcContext,
+  actor: BotItemOwnerActor
+): Promise<number | null> {
+  const guard = params.assistantGuard
+  const dispatch = guard?.dispatch
+  const [manifest, legacyLedgerAbsent] = await Promise.all([
+    readAssistantDispatchManifest(),
+    assistantDispatchLegacyLedgerAbsent()
+  ])
+  const bot = context.runtime.bots.list().find(({ id }) => id === item.ownerBotId)
+  if (
+    !guard ||
+    !dispatch ||
+    dispatch.requestId !== params.requestId ||
+    !bot ||
+    bot.agent !== 'codex' ||
+    bot.launch?.model !== guard.model ||
+    !params.plain ||
+    item.source.kind !== 'home' ||
+    bot.chatSessionId !== item.chatId ||
+    item.actsForAccounts?.length ||
+    params.images?.length ||
+    params.skills?.length ||
+    params.questionId ||
+    params.skipped?.length ||
+    params.text.toLowerCase().includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
+  ) {
+    throw new BotItemError('item_changed', 'Assistant dispatch target or request is outside scope.')
+  }
+  const admission = admitAssistantDispatch({
+    authority: assistantDispatchAuthority(context, bot, legacyLedgerAbsent),
+    manifest,
+    request: dispatch,
+    now: Date.now(),
+    spent: 0 // The item transaction checks actual spend under its write lock.
+  })
+  if (!admission.ok) {
+    throw new BotItemError(
+      'not_owner',
+      `Assistant dispatch refused (${admission.refusal.code}): ${admission.refusal.message}`
+    )
+  }
+  const { eventId } = await store.ownerComment(
+    item.uid,
+    params.text,
+    actor,
+    [],
+    undefined,
+    dispatch.requestId,
+    undefined,
+    true,
+    [],
+    [],
+    undefined,
+    {
+      botId: guard.botId,
+      version: guard.version,
+      replaces: guard.replaces,
+      reservation: {
+        projectId: dispatch.projectId,
+        budget: dispatch.budget,
+        remaining: admission.contract.budgetLimit - admission.contract.budgetUsed,
+        expiresAt: admission.contract.updatedAt + ASSISTANT_DISPATCH_MANIFEST_MAX_AGE_MS
+      }
+    }
+  )
+  return eventId
+}
 
 async function postOwnerComment(
   store: BotItemsRemote,
