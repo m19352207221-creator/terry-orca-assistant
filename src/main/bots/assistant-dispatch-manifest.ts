@@ -4,7 +4,10 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-import { ASSISTANT_DISPATCH_CONTRACT_VERSION } from '../../shared/assistant-dispatch/assistant-dispatch-contract'
+import {
+  ASSISTANT_DISPATCH_CONTRACT_VERSION,
+  readAssistantDispatchDuties
+} from '../../shared/assistant-dispatch/assistant-dispatch-contract'
 
 export const ASSISTANT_DISPATCH_MANIFEST_FILE = 'assistant-dispatch-manifest.json'
 export const ASSISTANT_DISPATCH_LEDGER_FILE = 'assistant-dispatch-ledger.json'
@@ -20,6 +23,7 @@ export type AssistantDispatchManifestEntry = {
   budgetLimit: number
   budgetUsed: number
   allowedProjectIds: readonly string[]
+  duties?: readonly string[]
 }
 
 export type AssistantDispatchManifest = {
@@ -61,6 +65,7 @@ function parseEntry(value: unknown): AssistantDispatchManifestEntry | null {
     return null
   }
   const projects = value.allowedProjectIds
+  const duties = readAssistantDispatchDuties(value.duties)
   if (!Array.isArray(projects) || !projects.every((id): id is string => typeof id === 'string')) {
     return null
   }
@@ -74,7 +79,8 @@ function parseEntry(value: unknown): AssistantDispatchManifestEntry | null {
     productionOutbound: value.productionOutbound,
     budgetLimit: value.budgetLimit,
     budgetUsed: value.budgetUsed,
-    allowedProjectIds: [...projects]
+    allowedProjectIds: [...projects],
+    ...(duties ? { duties } : {})
   }
 }
 

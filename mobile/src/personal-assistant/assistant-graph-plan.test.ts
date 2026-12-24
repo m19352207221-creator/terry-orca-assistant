@@ -3,6 +3,7 @@ import { planTaskGraph } from './assistant-graph-plan'
 import type { BotCapability } from './bot-capability'
 import type { Target } from './call-plan'
 import type { LearningEntry } from './routing-feedback'
+import type { AssignmentIntent } from './assistant-assignment-intent'
 
 const now = 1735000000000
 
@@ -16,7 +17,7 @@ const target = (botId: string, bot: string, title: string): Target => ({
   agent: 'codex',
   model: 'gpt-6.3-astra',
   item: {
-    uid: botId + '-item',
+    uid: `${botId}-item`,
     number: 1,
     title,
     status: 'planned',
@@ -24,7 +25,7 @@ const target = (botId: string, bot: string, title: string): Target => ({
     updatedAt: 1,
     lastActivityAt: 1,
     owner: { botId, name: null },
-    chat: { id: botId + '-chat', kind: 'home', title: null },
+    chat: { id: `${botId}-chat`, kind: 'home', title: null },
     version: 1,
     links: [],
     description: null,
@@ -42,7 +43,7 @@ const target = (botId: string, bot: string, title: string): Target => ({
 
 const capability = (botId: string, patch: Partial<BotCapability> = {}): BotCapability => ({
   botId,
-  botName: botId + ' Bot',
+  botName: `${botId} Bot`,
   model: 'gpt-6.3-astra',
   agent: 'codex',
   paused: false,
@@ -69,6 +70,9 @@ const plan = (input: {
   scope: readonly Target[]
   capabilities: readonly BotCapability[]
   learning?: readonly LearningEntry[]
+  assignment?: AssignmentIntent
+  budgetCap?: number
+  previousGoal?: string
 }) =>
   planTaskGraph({
     graphId: 'graph-0001',
@@ -94,15 +98,18 @@ describe('task graph planning over the capability directory', () => {
     }
   })
 
-  it('stops and explains when two Bots match equally', () => {
+  it('chooses the stable candidate on a tie in the same project', () => {
     const result = plan({
       utterance: '整理资料',
-      scope: [target('a', '甲 Bot', '整理资料'), target('b', '乙 Bot', '整理资料')],
-      capabilities: [capability('a'), capability('b')]
+      scope: [target('b', '乙 Bot', '整理资料'), target('a', '甲 Bot', '整理资料')],
+      capabilities: [capability('b'), capability('a')]
     })
-    expect(result.kind).toBe('refused')
-    if (result.kind === 'refused') {
-      expect(result.reason).toContain('匹配度相同')
+    expect(result.kind).toBe('ready')
+    if (result.kind === 'ready') {
+      expect(result.graph.subtasks[0]).toMatchObject({
+        botId: 'a',
+        routeReason: expect.stringContaining('同分')
+      })
     }
   })
 
@@ -216,7 +223,94 @@ describe('task graph planning over the capability directory', () => {
     })
     expect(result.kind).toBe('refused')
     if (result.kind === 'refused') {
-      expect(result.reason).toContain('未明确')
+      expect(result.reason).toContain('无法核对')
     }
+  })
+
+  it('selects by approved duties and joins independent results without a third assignment', () => {
+    const result = plan({
+      utterance:
+        '请给手机助理的任务进度页拟一版按钮和状态文案，再独立列出断网重连后防重复交付的验收用例，合并给我',
+      scope: [target('ux', '甲 Bot', '任务'), target('qa', '乙 Bot', '任务')],
+      capabilities: [
+        capability('qa', { duties: ['断网重连', '验收用例'] }),
+        capability('ux', { duties: ['状态文案', '按钮'] })
+      ]
+    })
+    expect(result.kind).toBe('ready')
+    if (result.kind === 'ready') {
+      expect(result.graph.subtasks.map(({ botId, dependsOn }) => ({ botId, dependsOn }))).toEqual([
+        { botId: 'ux', dependsOn: [] },
+        { botId: 'qa', dependsOn: [] }
+      ])
+    }
+  })
+
+  it('keeps a composite goal on one eligible item when one unit covers it, and refuses a cross-project tie', () => {
+    const input = {
+      scope: [target('a', '甲 Bot', '按钮文案和状态说明')],
+      capabilities: [capability('a', { budgetLimit: 1 })]
+    }
+    expect(plan({ ...input, utterance: '拟按钮文案，同时写状态说明', budgetCap: 1 })).toMatchObject(
+      {
+        kind: 'ready',
+        graph: { subtasks: [expect.objectContaining({ botId: 'a', budget: 1 })] }
+      }
+    )
+    expect(
+      plan({
+        ...input,
+        utterance: '拟按钮文案',
+        budgetCap: 0
+      })
+    ).toMatchObject({ kind: 'refused' })
+    expect(
+      plan({
+        scope: [...input.scope, target('b', '乙 Bot', '按钮文案和状态说明')],
+        capabilities: [
+          ...input.capabilities,
+          capability('b', { projectId: 'other', allowedProjectIds: ['other'] })
+        ],
+        utterance: '拟按钮文案'
+      })
+    ).toMatchObject({ kind: 'refused', reason: expect.stringContaining('项目范围') })
+  })
+
+  it('honors a correction, removes a named exclusion and refuses unavailable explicit candidates', () => {
+    const common = {
+      scope: [target('a', '甲 Bot', '按钮文案'), target('b', '乙 Bot', '事项')],
+      capabilities: [capability('a', { botName: '甲 Bot' }), capability('b', { botName: '乙 Bot' })]
+    }
+    expect(plan({ ...common, utterance: '改用乙 Bot', previousGoal: '拟按钮文案' })).toMatchObject({
+      kind: 'ready',
+      graph: { subtasks: [expect.objectContaining({ botId: 'b', goal: '拟按钮文案' })] }
+    })
+    const cases = [
+      ['让乙 Bot 来拟按钮文案', 'b'],
+      ['排除甲 Bot，拟按钮文案', 'b'],
+      ['取消指定，拟按钮文案', 'a']
+    ] as const
+    for (const [utterance, botId] of cases) {
+      const decision = plan({
+        ...common,
+        utterance,
+        assignment: { botId: 'b', excludedBotIds: [] }
+      })
+      expect(decision).toMatchObject({
+        kind: 'ready',
+        graph: { subtasks: [expect.objectContaining({ botId })] }
+      })
+    }
+    expect(
+      plan({
+        ...common,
+        capabilities: [common.capabilities[0]!, { ...common.capabilities[1]!, paused: true }],
+        utterance: '指定乙 Bot，拟按钮文案'
+      })
+    ).toMatchObject({ kind: 'refused', reason: expect.stringContaining('已暂停') })
+    expect(plan({ ...common, utterance: '指定不存在的 Bot，拟按钮文案' })).toMatchObject({
+      kind: 'refused',
+      reason: expect.stringContaining('找不到')
+    })
   })
 })

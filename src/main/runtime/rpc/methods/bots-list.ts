@@ -7,7 +7,10 @@ import {
 } from '../../../bots/assistant-dispatch-manifest'
 import { admitAssistantDispatch } from '../../../bots/assistant-dispatch-admission'
 import type { Bot } from '../../../../shared/bot-types'
-import { assistantDispatchAuthority } from './bots-assistant-dispatch-authority'
+import {
+  assistantDispatchAuthority,
+  assistantDispatchHostBlocker
+} from './bots-assistant-dispatch-authority'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod, type RpcContext } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
@@ -56,6 +59,9 @@ export const BOT_LIST_METHOD = defineMethod({
     const signInServer = orcaSignInServer(runtime)
     return {
       ...listing,
+      ...(viewer === '' && !scope
+        ? { assistantDispatchBlocker: assistantDispatchHostBlocker }
+        : {}),
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
       bots: await Promise.all(
         listing.bots.map(async (bot) => ({

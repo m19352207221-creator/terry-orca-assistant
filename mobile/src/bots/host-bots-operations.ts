@@ -103,6 +103,10 @@ export const botsListRead = bindDeferredRpcOperation(
         .looseObject({
           bots: salvagingArray(phoneBotSchema),
           botsEnabled: z.boolean(),
+          assistantDispatchBlocker: z
+            .literal('project-visibility-unverified')
+            .optional()
+            .catch(undefined),
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
@@ -121,6 +125,7 @@ export const botsListRead = bindDeferredRpcOperation(
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
           enabled: listing.botsEnabled,
+          assistantDispatchBlocker: listing.assistantDispatchBlocker,
           bots: listing.botsEnabled ? listing.bots : [],
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),

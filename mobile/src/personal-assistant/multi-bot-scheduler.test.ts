@@ -14,14 +14,14 @@ import type { SubtaskSpec, TaskGraph } from './task-graph'
  */
 function syntheticAdapter(options: { defer?: boolean } = {}) {
   const dispatched: DispatchRequest[] = []
-  const halted: Array<ObservationRequest & { mode: 'pause' | 'cancel' }> = []
+  const halted: (ObservationRequest & { mode: 'pause' | 'cancel' })[] = []
   const answered = new Map<string, Observation>()
   const waiting = new Map<string, (value: Observation) => void>()
   const adapter: DispatchAdapter = {
     kind: 'synthetic-test',
     async dispatch(request) {
       dispatched.push(request)
-      return { kind: 'accepted', eventId: 'e' + dispatched.length }
+      return { kind: 'accepted', eventId: `e${dispatched.length}` }
     },
     async observe(request) {
       const known = answered.get(request.requestId)
@@ -55,13 +55,13 @@ function syntheticAdapter(options: { defer?: boolean } = {}) {
 
 const spec = (id: string, patch: Partial<SubtaskSpec> = {}): SubtaskSpec => ({
   id,
-  botId: 'bot-' + id,
-  botName: 'Bot ' + id,
+  botId: `bot-${id}`,
+  botName: `Bot ${id}`,
   agent: 'codex',
   model: 'gpt-6.3-astra',
-  goal: '整理 ' + id,
-  evidenceUid: 'item-' + id,
-  evidenceTitle: '事项 ' + id,
+  goal: `整理 ${id}`,
+  evidenceUid: `item-${id}`,
+  evidenceTitle: `事项 ${id}`,
   permission: 'read-only',
   budget: 1,
   dependsOn: [],
@@ -85,6 +85,37 @@ const yes = { confirmed: true, confirmedSideEffects: [] }
 const no = { confirmed: false, confirmedSideEffects: [] }
 
 describe('multi-bot scheduler', () => {
+  it('persists request identity before a send and resumes uncertain work by observation only', async () => {
+    const wire = syntheticAdapter()
+    const adapter = { ...wire.adapter, kind: 'orca-owner-rpc' as const }
+    const checkpoints: ReturnType<ReturnType<typeof createScheduler>['snapshot']>[] = []
+    const scheduler = createScheduler(
+      {
+        ...adapter,
+        async dispatch(request) {
+          expect(checkpoints.at(-1)?.subtasks[0]?.requestId).toBe(request.requestId)
+          await adapter.dispatch(request)
+          return { kind: 'unknown', reason: 'connection cut' }
+        }
+      },
+      {
+        persist: async (snapshot) => {
+          checkpoints.push(snapshot)
+        }
+      }
+    )
+    await scheduler.start(graph([spec('s1'), spec('s2', { dependsOn: ['s1'] })]), yes)
+    const saved = checkpoints.at(-1)!
+    expect(saved.subtasks.map(({ state }) => state)).toEqual(['dispatched', 'pending'])
+    const recovered = createScheduler(adapter)
+    recovered.restore(saved)
+    wire.answer(saved.subtasks[0]!.requestId, { kind: 'succeeded', result: '原请求的答复' })
+    const after = await recovered.poll()
+    expect(after.summary.state).toBe('partial')
+    expect(after.subtasks[0]?.result).toBe('原请求的答复')
+    expect(wire.ids()).toEqual(['s1'])
+  })
+
   it('never dispatches without an explicit confirmation', async () => {
     const w = syntheticAdapter()
     const scheduler = createScheduler(w.adapter)

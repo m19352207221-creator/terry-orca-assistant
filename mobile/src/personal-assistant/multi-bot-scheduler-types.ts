@@ -75,6 +75,7 @@ export type SubtaskRecord = {
   projectId: string
   scope: 'public-project-readonly'
   evidenceTitle: string
+  routeReason?: string
   dependsOn: readonly string[]
   sideEffect: boolean
   state: SubtaskState
@@ -122,4 +123,5 @@ export type SchedulerOptions = {
   now?: () => number
   timeoutMs?: number
   newRequestId?: (graphId: string, subtaskId: string, epoch: number) => string
+  persist?: (snapshot: GraphSnapshot) => Promise<void>
 }

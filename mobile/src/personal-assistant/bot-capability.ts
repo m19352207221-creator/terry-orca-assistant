@@ -12,6 +12,7 @@ export type BotCapability = {
   paused: boolean
   closed: boolean
   projectId?: string
+  duties?: readonly string[]
   /** `unknown` when the host does not say; an unverified fact never becomes a candidate. */
   privateProject: boolean | 'unknown'
   privacyScope?: 'public' | 'private' | 'unknown'
@@ -84,7 +85,7 @@ export function botExclusion(entry: BotCapability, requirement: SubtaskRequireme
   if (entry.permissionMode !== 'ask') {
     return entry.permissionMode === null
       ? '无法核对权限'
-      : '缺少只读权限（当前为 ' + entry.permissionMode + '）'
+      : `缺少只读权限（当前为 ${entry.permissionMode}）`
   }
   if (entry.budgetLimit === null || entry.budgetUsed === null) {
     return '预算未知，无法核对'

@@ -28,6 +28,7 @@ import { isAgentChatPermissionMode } from '../shared/agent-launch/permissions/ag
 import { HOME_COMPARISON_REQUEST_ID } from '../shared/rpc-contract/speech/public-comparison'
 import { createHomeComparisonCarrier } from './home-comparison-carrier'
 import { openHomeComparisonLedger, runHomeComparison } from './home-comparison-ledger'
+import { readProjectRoutingPreflight } from './project-routing-preflight'
 
 async function inspectLocalComparisonTarget() {
   const client = new RuntimeClient(undefined, 5_000, null, null)
@@ -234,11 +235,22 @@ async function main(mode?: string) {
     console.log(JSON.stringify(await inspectLocalComparisonTarget(), null, 2))
     return
   }
-  if (mode !== undefined && mode !== '--home-submit-once' && mode !== '--home-receipt') {
+  if (
+    mode !== undefined &&
+    mode !== '--home-submit-once' &&
+    mode !== '--home-receipt' &&
+    mode !== '--project-routing-preflight'
+  ) {
     throw new Error('public_comparison_preflight_unknown_mode')
   }
   const profile = await mkdtemp(join(tmpdir(), 'orca-public-comparison-'))
   try {
+    if (mode === '--project-routing-preflight') {
+      console.log(
+        JSON.stringify(await withPairedPhone(profile, readProjectRoutingPreflight), null, 2)
+      )
+      return
+    }
     const receipt = mode
       ? await runHomePreflight(profile, mode)
       : await runPublicComparisonPreflight(profile)

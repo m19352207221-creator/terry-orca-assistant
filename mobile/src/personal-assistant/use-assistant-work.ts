@@ -7,9 +7,8 @@ import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readScopeCandidates } from './assistant-scope-read'
 import { ask } from './assistant-controls'
-import { botCapabilityDirectory } from './assistant-capability-directory'
-import type { BotCapability } from './bot-capability'
-import type { HostCapabilityField } from './host-capability-protocol'
+import { readGraphDirectory } from './assistant-graph-directory-read'
+import type { GraphSession } from './use-assistant-graph'
 import type { AssistantCall } from './live-call'
 import { type Proposal, type Target, type Receipt, messageFor, createDelegation } from './call-plan'
 type Row = Extract<HomeBotRow, { kind: 'bot' }>
@@ -19,8 +18,6 @@ type Session = {
   scope: Target[]
   eligible: (t: Target) => boolean
   work: ReturnType<typeof createDelegation>
-  capabilities: BotCapability[]
-  hostUnstated: readonly HostCapabilityField[]
 }
 const active = (r: Receipt) =>
   !r.replacedBy && (r.state === 'queued' || r.state === 'running' || r.unknown)
@@ -104,11 +101,9 @@ export function useAssistantWork({
     const candidates = rows.filter((r) => r.pairedHostId === first.pairedHostId).slice(0, 5)
     ask(
       '读取近期工作',
-      '只读取 ' +
-        first.hostLabel +
-        ' 上 ' +
-        candidates.map((r) => r.bot.name).join('、') +
-        ' 的主工作区事项摘要。排除协作、暂停和过期事项。本步不发给模型。',
+      `只读取 ${first.hostLabel} 上 ${candidates
+        .map((r) => r.bot.name)
+        .join('、')} 的主工作区事项摘要。排除协作、暂停和过期事项。本步不发给模型。`,
       '允许读取',
       () => {
         if (call.current || writing.current || running) {
@@ -128,10 +123,6 @@ export function useAssistantWork({
               .flatMap((list) => list.targets)
               .sort((a, b) => b.item.lastActivityAt - a.item.lastActivityAt)
               .slice(0, 5)
-            const readable = new Set(
-              candidates.filter((_, index) => lists[index]?.readable).map((row) => row.bot.id)
-            )
-            const directory = botCapabilityDirectory(bots.rows, first.pairedHostId, readable)
             const eligible = (t: Target) =>
               current.current.some(
                 (r) =>
@@ -146,9 +137,7 @@ export function useAssistantWork({
               scope,
               host: first.pairedHostId,
               work,
-              eligible,
-              capabilities: directory.entries,
-              hostUnstated: directory.hostUnstated
+              eligible
             })
             setShowScope(true)
             setStatus(
@@ -161,6 +150,26 @@ export function useAssistantWork({
           .finally(() => setUpdating(false))
       }
     )
+  }
+  function graphHost() {
+    const connected = connections
+      .getAllClients()
+      .filter(({ client }) => client.getState() === 'connected')
+    const host = session ? connected.find(({ hostId }) => hostId === session.host) : undefined
+    return host ?? (connected.length === 1 ? connected[0] : undefined)
+  }
+  async function loadGraph(): Promise<GraphSession | undefined> {
+    const host = graphHost()
+    if (!host) {
+      return undefined
+    }
+    const approved =
+      session?.host === host.hostId ? new Set(session.scope.map(({ item }) => item.uid)) : undefined
+    return {
+      host: host.hostId,
+      client: host.client,
+      directory: await readGraphDirectory(host.client, approved)
+    }
   }
   function checklist(p: Proposal) {
     if (!session || !p.target || running || writing.current || p !== latest.current) {
@@ -206,11 +215,10 @@ export function useAssistantWork({
     }
     const token = generation.current
     ask(
-      '确认发给 ' + p.target.bot + ' ？',
-      '将写入事项并唤起该 Bot 一次。配置模型 ' +
-        p.target.model +
-        '。实际调用及费用未知，限已有订阅，不允许额外付费。\n\n' +
-        messageFor(p, replaces?.requestId),
+      `确认发给 ${p.target.bot} ？`,
+      `将写入事项并唤起该 Bot 一次。配置模型 ${
+        p.target.model
+      }。实际调用及费用未知，限已有订阅，不允许额外付费。\n\n${messageFor(p, replaces?.requestId)}`,
       '确认写入并委托',
       () => {
         if (writing.current || token !== generation.current || p !== latest.current) {
@@ -235,9 +243,9 @@ export function useAssistantWork({
     }
     const name = mode === 'waiting' ? '暂停' : '取消'
     ask(
-      name + '整个事项？',
+      `${name}整个事项？`,
       '电脑会更新事项并通知 Bot。已执行的动作不可撤回，在途进程可能仍在运行。',
-      '确认' + name,
+      `确认${name}`,
       () => {
         if (writing.current) {
           return
@@ -275,6 +283,8 @@ export function useAssistantWork({
     running,
     live,
     load,
+    graphHost,
+    loadGraph,
     deliver,
     checklist,
     change,

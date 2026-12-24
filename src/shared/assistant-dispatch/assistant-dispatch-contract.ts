@@ -48,6 +48,8 @@ export type AssistantDispatchContract = {
   productionOutbound: boolean | 'unknown'
   source: AssistantDispatchSource
   updatedAt: number
+  /** Owner-declared routing terms. Advisory only and never an authorization grant. */
+  duties?: readonly string[]
 }
 
 export type AssistantDispatchRead = {
@@ -92,6 +94,20 @@ const isAmount = (value: unknown): value is number =>
 
 const isUnknownWord = (value: unknown): boolean => value === 'unknown'
 
+export function readAssistantDispatchDuties(value: unknown): readonly string[] | undefined {
+  if (
+    Array.isArray(value) &&
+    value.length <= 16 &&
+    value.every(
+      (term): term is string =>
+        typeof term === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} -]{1,31}$/u.test(term)
+    )
+  ) {
+    return [...new Set(value.map((term) => term.trim().toLowerCase()))]
+  }
+  return undefined
+}
+
 /** The contract as a host stated it on one bot record; never a default, never a guess. */
 export function readAssistantDispatchContract(record: unknown): AssistantDispatchRead {
   const block = isRecord(record) ? record[ASSISTANT_DISPATCH_KEY] : undefined
@@ -133,6 +149,10 @@ export function readAssistantDispatchContract(record: unknown): AssistantDispatc
   }
 
   const projects = block.allowedProjectIds
+  const duties = readAssistantDispatchDuties(block.duties)
+  if (duties) {
+    stated.duties = duties
+  }
   if (Array.isArray(projects) && projects.every((id): id is string => typeof id === 'string')) {
     stated.allowedProjectIds = [...projects]
   } else if (isUnknownWord(projects)) {

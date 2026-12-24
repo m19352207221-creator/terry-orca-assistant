@@ -113,7 +113,7 @@ export type BotItemRead<T> =
 
 /** Open items and a page of closed items, optionally scoped to a group’s rooms. */
 export async function readBotItems(
-  client: RpcClient,
+  client: Pick<RpcClient, 'sendRequest'>,
   botId: string,
   {
     chatIds,
@@ -246,6 +246,7 @@ export function commentOnBotItem(
         contractVersion: typeof ASSISTANT_DISPATCH_CONTRACT_VERSION
         requestId: string
         projectId: string
+        agent?: string
         budget: number
         readOnly: true
         outward: boolean

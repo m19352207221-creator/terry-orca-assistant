@@ -54,3 +54,26 @@ Concurrency, unknown delivery and repeated submit after restart were tested with
 
 This was a locally paired mobile service run. iPhone hardware, provider billing and execution
 isolation were outside this trial.
+
+## Automatic project routing
+
+The new unnamed acceptance goal asked for mobile progress-page copy and independent reconnect
+deduplication cases. The production mobile catalog reader ran over an in-process mobile client,
+real loopback pairing and Fork RPC. The Fork refused at project admission because the host has no
+authoritative public-project visibility. The installed host's read-only catalog exposed zero
+active, owner-only project Bots with the necessary fields and zero advertised dispatch contracts.
+The trial used no named candidate, granted no permissions, created no Bot mail and reused none of
+the previous regular-Home authorization.
+
+Reproduce the read-only probe from the checkout with the Windows ACL addon configuration described
+in [the launch instructions](assistant-public-comparison.md#local-verification-without-a-terminal).
+
+```sh
+node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs --project-routing-preflight
+```
+
+Offline tests cover same-project ties, duty-based routing and task splitting, one-item aggregation,
+explicit selection and cancellation, cross-project refusal, budget boundaries, partial delivery,
+the request checkpoint and late-result isolation. The offline carrier verifies scheduling behavior.
+Two real project Bot answers and their combined delivery remain pending authoritative project ACLs,
+eligible Bot contracts and host-enforced tool-free delivery. iPhone hardware was outside this run.

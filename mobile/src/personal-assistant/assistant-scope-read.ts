@@ -8,8 +8,8 @@ type Row = Extract<HomeBotRow, { kind: 'bot' }>
 
 /** Each candidate Bot's own open items in its home chat, and whether that read worked at all. */
 export async function readScopeCandidates(
-  client: RpcClient,
-  candidates: readonly Row[]
+  client: Pick<RpcClient, 'sendRequest'>,
+  candidates: readonly Pick<Row, 'bot'>[]
 ): Promise<{ targets: Target[]; readable: boolean }[]> {
   return Promise.all(
     candidates.map(async (row) => {

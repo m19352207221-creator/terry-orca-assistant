@@ -5,6 +5,9 @@ import {
   dependencyOf,
   dispatchRequestFor,
   initialRecords,
+  haltSubtask,
+  recoveredRecords,
+  restoredGraph,
   summarize
 } from './multi-bot-scheduler-records'
 import type {
@@ -16,21 +19,7 @@ import type {
   SubtaskRecord
 } from './multi-bot-scheduler-types'
 
-export type {
-  Confirmation,
-  DispatchAck,
-  DispatchAdapter,
-  DispatchRequest,
-  GraphSnapshot,
-  GraphSummary,
-  HaltAck,
-  Observation,
-  ObservationRequest,
-  SchedulerOptions,
-  SchedulerResult,
-  SubtaskRecord,
-  SubtaskState
-} from './multi-bot-scheduler-types'
+export type * from './multi-bot-scheduler-types'
 
 export function createScheduler(adapter: DispatchAdapter, options: SchedulerOptions = {}) {
   const now = options.now ?? (() => Date.now())
@@ -122,8 +111,19 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
     spent += entry.budget
     const requestId = newRequestId(current.graphId, entry.subtaskId, epoch)
     const before = epoch
-    set(entry.subtaskId, { requestId, dispatchedAt: now() })
-    const ack = await adapter.dispatch(dispatchRequestFor(current, entry, requestId))
+    set(entry.subtaskId, { requestId, dispatchedAt: now(), state: 'dispatched' })
+    try {
+      await options.persist?.(snapshot())
+    } catch {
+      set(entry.subtaskId, { state: 'rejected', reason: '无法保存请求回执，未派工。' })
+      return
+    }
+    if (before !== epoch || records.get(entry.subtaskId)?.state !== 'dispatched') {
+      return
+    }
+    const ack = await adapter
+      .dispatch(dispatchRequestFor(current, entry, requestId))
+      .catch(() => ({ kind: 'unknown' as const, reason: '无法核对投递回执' }))
     if (before !== epoch || records.get(entry.subtaskId)?.requestId !== requestId) {
       return
     }
@@ -131,9 +131,13 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
       set(entry.subtaskId, { state: 'dispatched', eventId: ack.eventId, reason: undefined })
       return
     }
+    if (ack.kind === 'unknown') {
+      set(entry.subtaskId, { reason: ack.reason })
+      return
+    }
     set(entry.subtaskId, {
       state: 'failed',
-      reason: ack.kind === 'unknown' ? ack.reason + '，禁止重复发送' : ack.reason,
+      reason: ack.reason,
       finishedAt: now()
     })
   }
@@ -155,6 +159,18 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
   }
 
   return {
+    restore(saved: GraphSnapshot): GraphSnapshot {
+      if (graph || saved.adapterKind !== adapter.kind || !saved.graphId) {
+        return snapshot()
+      }
+      graph = restoredGraph(saved, now())
+      records = recoveredRecords(saved.subtasks)
+      isolated = [...saved.isolated]
+      spent = saved.budgetSpent
+      note = saved.summary.reason
+      return snapshot()
+    },
+
     async start(next: TaskGraph, confirmation: Confirmation): Promise<SchedulerResult> {
       if ([...records.values()].some((r) => activeStates.has(r.state))) {
         return { kind: 'refused', reason: '已有任务图在运行，请先暂停或取消', snapshot: snapshot() }
@@ -163,6 +179,7 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
       const result = install(next, confirmation)
       if (result.kind === 'ok') {
         await advance()
+        await options.persist?.(snapshot())
       }
       return { ...result, snapshot: snapshot() }
     },
@@ -185,23 +202,15 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
       isolated = [
         ...isolated,
         ...superseded.map((entry) => ({ ...entry, state: 'stale' as const }))
-      ]
+      ].slice(-MAX_SUBTASKS * 4)
       for (const entry of superseded) {
         if (entry.state === 'pending' || !previous) {
           continue
         }
-        void adapter
-          .halt({
-            graphId: previous.graphId,
-            revision: previous.revision,
-            subtaskId: entry.subtaskId,
-            requestId: entry.requestId,
-            evidenceUid: entry.evidenceUid,
-            mode: 'cancel'
-          })
-          .catch(() => undefined)
+        await haltSubtask(adapter, previous, entry, 'cancel')
       }
       await advance()
+      await options.persist?.(snapshot())
       return { kind: 'ok', snapshot: snapshot() }
     },
 
@@ -223,7 +232,7 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
               revision: current.revision,
               subtaskId: entry.subtaskId,
               requestId: entry.requestId,
-              evidenceUid: entry.evidenceUid,
+              evidenceUid: entry.evidenceUid
             })
             .catch(() => ({ kind: 'unknown' as const, reason: '读取失败' }))
         }))
@@ -237,7 +246,7 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
           continue
         }
         const expired = latest.dispatchedAt !== undefined && now() - latest.dispatchedAt > timeoutMs
-        if (expired && observation.kind !== 'succeeded') {
+        if (expired) {
           set(entry.subtaskId, {
             state: 'timed-out',
             reason: '超过等待上限，已隔离并取消下游；在途动作需你确认后才会终止',
@@ -264,6 +273,7 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
         }
       }
       await advance()
+      await options.persist?.(snapshot())
       return snapshot()
     },
 
@@ -275,32 +285,22 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
       if (!confirmed) {
         return { kind: 'refused', reason: '终止需要明确确认', snapshot: snapshot() }
       }
-      for (const entry of [...records.values()].filter((r) => activeStates.has(r.state))) {
-        if (entry.state === 'pending') {
-          set(entry.subtaskId, { state: 'canceled', reason: '未派工即已终止', finishedAt: now() })
-          continue
-        }
-        const ack = await adapter
-          .halt({
-            graphId: current.graphId,
-            revision: current.revision,
-            subtaskId: entry.subtaskId,
-            requestId: entry.requestId,
-            evidenceUid: entry.evidenceUid,
-            mode
-          })
-          .catch(() => ({ kind: 'refused' as const, reason: '终止请求未送达' }))
-        if (ack.kind === 'done') {
-          set(entry.subtaskId, {
-            state: mode === 'pause' ? 'paused' : 'canceled',
-            reason: '已请求终止，不保证在途进程立即停止',
-            finishedAt: now()
-          })
-        } else {
-          set(entry.subtaskId, { reason: ack.reason })
-        }
+      const active = [...records.values()].filter((r) => activeStates.has(r.state))
+      epoch += 1
+      for (const entry of active) {
+        set(entry.subtaskId, {
+          state: mode === 'pause' && entry.state !== 'pending' ? 'paused' : 'canceled',
+          reason: entry.state === 'pending' ? '???????' : '????????????',
+          finishedAt: now()
+        })
       }
-      note = mode === 'pause' ? '已暂停，子任务已隔离' : '已取消，子任务已隔离'
+      note = mode === 'pause' ? '??????????' : '??????????'
+      await options.persist?.(snapshot())
+      for (const entry of active.filter(({ requestId }) => requestId)) {
+        const ack = await haltSubtask(adapter, current, entry, mode)
+        set(entry.subtaskId, { reason: ack.kind === 'done' ? '?????????' : ack.reason })
+      }
+      await options.persist?.(snapshot())
       return { kind: 'ok', snapshot: snapshot() }
     },
 

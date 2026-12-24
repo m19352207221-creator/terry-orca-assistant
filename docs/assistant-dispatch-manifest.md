@@ -6,6 +6,9 @@ Set `projectUpdatedAt` to the project's current host revision and `updatedAt` to
 publication time, both in Unix milliseconds. The manifest expires after seven days. Future-dated
 manifests, a changed project revision, shared callers or Bot ACLs, and unknown visibility are refused.
 
+An optional `duties` field lists up to 16 short routing terms, such as `["status copy", "acceptance tests"]`.
+It ranks Bots within the eligible project and grants no permission or budget.
+
 The example is inert. It describes one acceptance Bot with a zero budget in a single project using
 placeholder IDs and timestamps. Remove the manifest or its Bot entry to revoke future requests.
 

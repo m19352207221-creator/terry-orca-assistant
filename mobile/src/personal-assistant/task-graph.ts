@@ -9,6 +9,7 @@ export type SubtaskSpec = {
   goal: string
   evidenceUid: string
   evidenceTitle: string
+  routeReason?: string
   projectId?: string
   permission: 'read-only'
   budget: number
@@ -37,25 +38,39 @@ export type Clause = { text: string; after: number | null }
 export const outwardClause = /(发送|外发|提交|推送|发布|上传|付款|付费|删除|改写|写入)/
 
 const sequential = new Set(['先', '再', '然后', '之后', '接着', '最后'])
-const parallel = new Set(['同时', '并且', '另外', '以及', '还有'])
-const marker = /(先|再|然后|之后|接着|最后|同时|并且|另外|以及|还有)/
+const parallel = new Set([
+  '再独立',
+  '独立',
+  '同时',
+  '并且',
+  '另外',
+  '以及',
+  '还有',
+  'independently',
+  'in parallel'
+])
+const marker =
+  /(?:^|[，,；;。]\s*)(再独立|独立|先|再|然后|之后|接着|最后|同时|并且|另外|以及|还有|then\b|independently\b|in parallel\b)\s*/gi
+const finalMerge =
+  /[，,；;。]\s*(?:(?:最后|然后|再)\s*)?(?:合并|汇总|整合)(?:结果|成果|两项)?(?:给我|发给我|一起交付)?[。！!.\s]*$/u
 
 /** The user's own words decide order: a sequential marker chains, a parallel marker does not. */
 export function splitClauses(utterance: string): Clause[] {
   const clauses: Clause[] = []
   let connector: string | null = null
-  for (const part of utterance.split(marker)) {
+  for (const part of utterance.replace(finalMerge, '').split(marker)) {
     const text = part.trim().replace(/^[，,。.；;、\s]+|[，,。.；;、\s]+$/g, '')
     if (!text) {
       continue
     }
-    if (sequential.has(text) || parallel.has(text)) {
-      connector = text
+    const token = text.toLowerCase()
+    if (sequential.has(token) || parallel.has(token) || token === 'then') {
+      connector = token
       continue
     }
     const previous = clauses.length - 1
-    const chained = previous >= 0 && (connector === null || sequential.has(connector))
-    clauses.push({ text: text.slice(0, 180), after: chained ? previous : null })
+    const chained = previous >= 0 && (connector === null || !parallel.has(connector))
+    clauses.push({ text, after: chained ? previous : null })
   }
   return clauses
 }
@@ -90,7 +105,7 @@ export function validateTaskGraph(graph: TaskGraph): GraphValidation {
     if (!Number.isInteger(subtask.budget) || subtask.budget < 1) {
       return { kind: 'invalid', reason: '子任务预算无效' }
     }
-    if (!subtask.botId || !subtask.evidenceUid || !subtask.goal) {
+    if (!subtask.botId || !subtask.evidenceUid || !subtask.goal || subtask.goal.length > 500) {
       return { kind: 'invalid', reason: '子任务缺少 Bot、依据或目标' }
     }
     if (!subtask.model || !subtask.agent) {
@@ -141,6 +156,7 @@ export type ClauseAssignment =
       model: string
       evidenceUid: string
       evidenceTitle: string
+      routeReason?: string
       projectId?: string
     }
   | { kind: 'unresolved'; reason: string }
@@ -164,10 +180,10 @@ export function composeTaskGraph(input: {
   for (const [index, clause] of clauses.entries()) {
     const assigned = input.assign(clause)
     if (assigned.kind === 'unresolved') {
-      return { kind: 'invalid', reason: clause.text + '：' + assigned.reason }
+      return { kind: 'invalid', reason: `${clause.text}：${assigned.reason}` }
     }
     subtasks.push({
-      id: 's' + (index + 1),
+      id: `s${index + 1}`,
       botId: assigned.botId,
       botName: assigned.botName,
       agent: assigned.agent,
@@ -175,10 +191,11 @@ export function composeTaskGraph(input: {
       goal: clause.text,
       evidenceUid: assigned.evidenceUid,
       evidenceTitle: assigned.evidenceTitle,
+      routeReason: assigned.routeReason,
       projectId: assigned.projectId,
       permission: input.requirement.permission,
       budget: input.requirement.budget,
-      dependsOn: clause.after === null ? [] : ['s' + (clause.after + 1)],
+      dependsOn: clause.after === null ? [] : [`s${clause.after + 1}`],
       sideEffect: outwardClause.test(clause.text)
     })
   }

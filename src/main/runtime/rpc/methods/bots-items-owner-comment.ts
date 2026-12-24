@@ -67,7 +67,9 @@ async function postAssistantDispatch(
     !dispatch ||
     dispatch.requestId !== params.requestId ||
     !bot ||
-    bot.agent !== 'codex' ||
+    !context.runtime.bots.enabled() ||
+    guard.botId !== bot.id ||
+    bot.agent !== (dispatch.agent ?? 'codex') ||
     bot.launch?.model !== guard.model ||
     !params.plain ||
     item.source.kind !== 'home' ||

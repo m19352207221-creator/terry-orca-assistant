@@ -216,6 +216,7 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
               contractVersion: z.literal(ASSISTANT_DISPATCH_CONTRACT_VERSION),
               requestId: z.string().min(8).max(96),
               projectId: z.string().min(1).max(256),
+              agent: z.string().min(1).max(128).optional(),
               budget: z.number().int().nonnegative(),
               readOnly: z.literal(true),
               outward: z.boolean(),

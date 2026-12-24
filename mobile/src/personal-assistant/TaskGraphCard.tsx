@@ -14,6 +14,7 @@ type Row = {
   requestId: string
   budget: number
   evidenceTitle: string
+  routeReason?: string
   sideEffect: boolean
   dependsOn: readonly string[]
   state: SubtaskState | 'preview'
@@ -92,35 +93,38 @@ export function TaskGraphCard({
         return t('assistant.graphIdle', '未开始')
     }
   }
-  const rows: Row[] = snapshot
-    ? snapshot.subtasks.map((subtask) => ({
-        key: subtask.subtaskId,
-        goal: subtask.goal,
-        botName: subtask.botName,
-        model: subtask.model,
-        requestId: subtask.requestId,
-        budget: subtask.budget,
-        evidenceTitle: subtask.evidenceTitle,
-        sideEffect: subtask.sideEffect,
-        dependsOn: subtask.dependsOn,
-        state: subtask.state,
-        reason: subtask.reason,
-        result: subtask.result
-      }))
-    : plan?.kind === 'ready'
-      ? plan.graph.subtasks.map((subtask) => ({
-          key: subtask.id,
+  const rows: Row[] =
+    plan?.kind !== 'ready' && snapshot
+      ? snapshot.subtasks.map((subtask) => ({
+          key: subtask.subtaskId,
           goal: subtask.goal,
           botName: subtask.botName,
           model: subtask.model,
-          requestId: '',
+          requestId: subtask.requestId,
           budget: subtask.budget,
           evidenceTitle: subtask.evidenceTitle,
+          routeReason: subtask.routeReason,
           sideEffect: subtask.sideEffect,
           dependsOn: subtask.dependsOn,
-          state: 'preview' as const
+          state: subtask.state,
+          reason: subtask.reason,
+          result: subtask.result
         }))
-      : []
+      : plan?.kind === 'ready'
+        ? plan.graph.subtasks.map((subtask) => ({
+            key: subtask.id,
+            goal: subtask.goal,
+            botName: subtask.botName,
+            model: subtask.model,
+            requestId: '',
+            budget: subtask.budget,
+            evidenceTitle: subtask.evidenceTitle,
+            routeReason: subtask.routeReason,
+            sideEffect: subtask.sideEffect,
+            dependsOn: subtask.dependsOn,
+            state: 'preview' as const
+          }))
+        : []
   const records = new Map((snapshot?.subtasks ?? []).map((subtask) => [subtask.subtaskId, subtask]))
   return (
     <View style={s.card}>
@@ -169,11 +173,12 @@ export function TaskGraphCard({
             <Text selectable style={s.small}>
               {t('assistant.subtaskBot', 'Bot ·')} {row.botName} / {row.model}
             </Text>
+            {!!row.routeReason && <Text style={s.small}>{row.routeReason}</Text>}
             <Text selectable style={s.small}>
               {t('assistant.subtaskPermission', '权限 ·')}{' '}
               {t('assistant.subtaskPermissionValue', '只读')} ·{' '}
               {t('assistant.subtaskBudget', '额度 ·')} {row.budget}
-              {row.dependsOn.length ? ' · ' + row.dependsOn.join('、') : ''}
+              {row.dependsOn.length ? ` · ${row.dependsOn.join('、')}` : ''}
             </Text>
             <Text selectable style={s.small}>
               {t('assistant.subtaskEvidence', '依据 ·')} {row.evidenceTitle}
@@ -189,12 +194,12 @@ export function TaskGraphCard({
               </Text>
             )}
             {!!row.reason && <Text style={s.small}>{row.reason}</Text>}
-            {!!row.result && (
+            {!!row.result && active && (
               <Text selectable style={s.body}>
                 {t('assistant.subtaskResult', '成果 ·')} {row.result}
               </Text>
             )}
-            {record && settled.has(record.state) && (
+            {row.state !== 'preview' && record && settled.has(record.state) && (
               <View style={s.row}>
                 <Button
                   label={t('assistant.correctPrefer', '以后这类优先用它')}
@@ -216,11 +221,25 @@ export function TaskGraphCard({
           </View>
         )
       })}
+      {!active && snapshot && snapshot.summary.succeeded > 0 && (
+        <View style={s.card}>
+          <Text style={s.heading}>{t('assistant.graphDeliverySummary', '成果汇总')}</Text>
+          {snapshot.subtasks
+            .filter(({ state, result }) => state === 'succeeded' && !!result)
+            .map(({ subtaskId, goal, result }) => (
+              <Text key={subtaskId} selectable style={s.body}>
+                {goal}
+                {'\n'}
+                {result}
+              </Text>
+            ))}
+        </View>
+      )}
       {!!snapshot?.isolated.length && (
         <>
           <Text style={s.meta}>{t('assistant.subtaskIsolated', '已隔离的旧版子任务 ·')}</Text>
           {snapshot.isolated.map((subtask) => (
-            <Text key={subtask.subtaskId + '-' + subtask.requestId} selectable style={s.small}>
+            <Text key={`${subtask.subtaskId}-${subtask.requestId}`} selectable style={s.small}>
               {stateLabel(subtask.state)} · {subtask.botName} · {subtask.goal} · {subtask.requestId}
             </Text>
           ))}
@@ -237,14 +256,16 @@ export function TaskGraphCard({
         </>
       )}
       <View style={s.row}>
-        {plan?.kind === 'ready' && !active && (
-          <Button
-            primary
-            label={t('assistant.graphDispatch', '确认派工')}
-            disabled={disabled || busy}
-            onPress={onDispatch}
-          />
-        )}
+        {plan?.kind === 'ready' &&
+          !plan.adviceOnly &&
+          (!active || plan.graph.revision > (snapshot?.revision ?? 0)) && (
+            <Button
+              primary
+              label={t('assistant.graphDispatch', '确认派工')}
+              disabled={disabled || busy}
+              onPress={onDispatch}
+            />
+          )}
         {active && (
           <>
             <Button

@@ -7,6 +7,7 @@ export type RoutingCandidate = {
   botName: string
   target: Target
   score: number
+  relevance: number
   reason: string
   /** The learning entries that moved this candidate's score, for the phone to show. */
   basis: string[]
@@ -79,11 +80,14 @@ function candidateScore(
   words: string,
   target: Target,
   stats: readonly RoutingStat[],
-  learning: readonly LearningEntry[]
+  learning: readonly LearningEntry[],
+  role: readonly string[]
 ) {
   const requested = terms(words)
   const haystack = [target.item.title, target.bot, target.agent].join(' ')
   const matched = requested.filter((term) => matches(term, haystack))
+  const duties = role.filter((term) => matches(term, words))
+  const relevance = (matched.length + duties.length * 3) * 10
   const scope = {
     project: target.item.uid,
     category: routeCategory(words),
@@ -91,30 +95,33 @@ function candidateScore(
   }
   return {
     score:
-      matched.length * 10 +
+      relevance +
       Math.max(-5, Math.min(5, statFor(stats, target, words))) +
       learningScore(learning, scope),
     matched,
+    duties,
+    relevance,
     basis: learningBasis(learning, scope).map(
       (entry) =>
-        (entry.source === 'user-correction' ? '明确纠正' : '终态回执') +
-        ' ' +
-        new Date(entry.at).toISOString().slice(0, 10) +
-        ' · ' +
-        entry.note
+        `${entry.source === 'user-correction' ? '明确纠正' : '终态回执'} ${new Date(entry.at)
+          .toISOString()
+          .slice(0, 10)} · ${entry.note}`
     )
   }
 }
 
 /**
- * Pick a Bot using only the current allowed targets. A tie is intentionally
- * ambiguous, so a newly connected Bot cannot win by array order.
+ * Rank only allowed targets. Automatic graph routing resolves ties within one project.
  */
 export function chooseAssistantRoute(
   words: string,
   targets: readonly Target[],
   stats: readonly RoutingStat[] = [],
-  learning: readonly LearningEntry[] = []
+  learning: readonly LearningEntry[] = [],
+  options: {
+    automatic?: boolean
+    duties?: ReadonlyMap<string, readonly string[]>
+  } = {}
 ): RoutingDecision {
   const grouped = new Map<string, Target[]>()
   for (const target of targets) {
@@ -128,16 +135,20 @@ export function chooseAssistantRoute(
   const candidates = [...grouped.entries()]
     .map(([botId, items]) => {
       const ranked = items
-        .map((target) => ({ target, ...candidateScore(words, target, stats, learning) }))
-        .sort((a, b) => b.score - a.score)
+        .map((target) => ({
+          target,
+          ...candidateScore(words, target, stats, learning, options.duties?.get(botId) ?? [])
+        }))
+        .sort((a, b) => b.score - a.score || a.target.item.uid.localeCompare(b.target.item.uid))
       const best = ranked[0]!
-      const matched = best.matched.length ? best.matched.join('、') : '单一可用候选'
+      const matched = [...new Set([...best.duties, ...best.matched])].join('、')
       return {
         botId,
         botName: best.target.bot,
         target: best.target,
         score: best.score,
-        reason: '命中 ' + matched,
+        relevance: best.relevance,
+        reason: matched ? `职责或事项匹配 ${matched}` : '项目内合格候选',
         basis: best.basis
       }
     })
@@ -147,22 +158,25 @@ export function chooseAssistantRoute(
   }
   const top = candidates[0]!
   const tie = candidates.filter((candidate) => candidate.score === top.score)
-  if (tie.length > 1) {
+  if (tie.length > 1 && !options.automatic) {
     return { kind: 'ambiguous', candidates, reason: '多个候选 Bot 匹配度相同，请补充目标或项目' }
   }
   const selected = grouped
     .get(top.botId)!
     .slice()
     .sort((a, b) => {
-      const aScore = candidateScore(words, a, stats, learning).score
-      const bScore = candidateScore(words, b, stats, learning).score
-      return bScore - aScore
+      const role = options.duties?.get(top.botId) ?? []
+      const aScore = candidateScore(words, a, stats, learning, role).score
+      const bScore = candidateScore(words, b, stats, learning, role).score
+      return bScore - aScore || a.item.uid.localeCompare(b.item.uid)
     })
   return {
     kind: 'selected',
     botId: top.botId,
     targets: selected,
     candidates,
-    reason: '已选 ' + top.botName + '，' + top.reason + '。未按在线顺序选取'
+    reason: `已选 ${top.botName}，${
+      top.reason
+    }${tie.length > 1 ? '。同分按稳定的 Bot 标识排序' : '。未按在线顺序选取'}`
   }
 }

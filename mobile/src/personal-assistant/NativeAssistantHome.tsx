@@ -8,9 +8,11 @@ import { AssistantPreferences } from './AssistantPreferences'
 import { TaskGraphCard } from './TaskGraphCard'
 import { PublicComparisonCard } from './PublicComparisonCard'
 import { useAssistantConversation } from './use-assistant-conversation'
-import type { HostCapabilityField } from './host-capability-protocol'
+import { useState } from 'react'
+import { botExclusion } from './bot-capability'
 export function NativeAssistantHome() {
   const t = useMobileTranslation()
+  const [showAssignment, setShowAssignment] = useState(false)
   const labels = {
     queued: t('assistant.queued', '已投递'),
     running: t('assistant.running', '事项处理中'),
@@ -20,17 +22,6 @@ export function NativeAssistantHome() {
     canceled: t('assistant.canceled', '已取消')
   }
   const router = useRouter()
-  const capabilityFieldLabels: Record<HostCapabilityField, string> = {
-    privacyScope: t('assistant.capabilityProjectVisibility', '公共或私人'),
-    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', '是否接受项目派工'),
-    budgetLimit: t('assistant.capabilityBudgetLimit', '预算上限'),
-    budgetUsed: t('assistant.capabilityBudgetUsed', '已用额度'),
-    allowedProjectIds: t('assistant.capabilityAllowedProjects', '项目白名单'),
-    readOnly: t('assistant.capabilityReadOnly', '只读权限'),
-    productionOutbound: t('assistant.capabilityProductionOutbound', '生产外发'),
-    source: t('assistant.capabilitySource', '配置来源'),
-    updatedAt: t('assistant.capabilityUpdatedAt', '更新时间')
-  }
   const {
     session,
     setSession,
@@ -61,11 +52,11 @@ export function NativeAssistantHome() {
     inCall,
     invalidate,
     authorize,
+    startGraphCall,
     graph,
     correct
   } = useAssistantConversation()
   const disabled = !!pending || busy || updating
-  const hostUnstated = !!session?.hostUnstated.length
   return (
     <ScrollView
       contentContainerStyle={s.page}
@@ -105,7 +96,7 @@ export function NativeAssistantHome() {
         {audio && (
           <Text style={s.body}>
             {audio.muted && inCall ? t('assistant.mutePrefix', '已静音 · ') : ''}
-            {audio.note} {audio.turn > 0 ? '第 ' + audio.turn + ' 句' : ''}
+            {audio.note} {audio.turn > 0 ? `第 ${audio.turn} 句` : ''}
           </Text>
         )}
         {audio?.transcript && (
@@ -140,50 +131,60 @@ export function NativeAssistantHome() {
               multiline
             />
             <View style={s.row}>
+              <Button
+                primary
+                label={t('assistant.graphAutoPreview', '预览自动分工')}
+                disabled={!text.trim() || disabled || graph.busy}
+                onPress={() => void graph.compose(text)}
+              />
+              <Button
+                label={t('assistant.call', '开始通话')}
+                disabled={disabled || graph.busy}
+                onPress={startGraphCall}
+              />
+              {!!graph.directory.length && (
+                <Button
+                  label={t('assistant.graphChooseBot', '指定本次 Bot')}
+                  disabled={graph.busy}
+                  onPress={() => setShowAssignment(!showAssignment)}
+                />
+              )}
               {!session?.scope.length ? (
                 <Button
-                  primary
                   label={t('assistant.connect', '连接近期工作')}
                   disabled={disabled}
                   onPress={load}
                 />
               ) : (
-                <>
-                  <Button
-                    primary
-                    label={t('assistant.call', '开始通话')}
-                    disabled={disabled}
-                    onPress={() => authorize(true)}
-                  />
-                  <Button
-                    label={t('assistant.suggest', '给我建议')}
-                    disabled={!text.trim() || disabled}
-                    onPress={() => authorize(false)}
-                  />
-                  <Button
-                    label={t('assistant.graphCompose', '生成任务图')}
-                    disabled={!text.trim() || disabled || hostUnstated}
-                    onPress={() => graph.compose(text)}
-                  />
-                </>
+                <Button
+                  label={t('assistant.suggest', '给我建议')}
+                  disabled={!text.trim() || disabled}
+                  onPress={() => authorize(false)}
+                />
               )}
             </View>
-          </>
-        )}
-        {hostUnstated && (
-          <Text style={s.meta}>
-            {t(
-              'assistant.dispatchIsolationUnavailable',
-              '当前宿主无法保证只读沙箱或禁用自动工具和子代理，跨 Bot 派工会被拒绝。'
+            {showAssignment && (
+              <View style={s.row}>
+                <Button
+                  label={t('assistant.graphSelectAutomatically', '自动选择')}
+                  primary={!graph.selected}
+                  disabled={graph.busy}
+                  onPress={() => graph.select()}
+                />
+                {graph.directory
+                  .filter((bot) => !botExclusion(bot, { permission: 'read-only', budget: 1 }))
+                  .map((bot) => (
+                    <Button
+                      key={bot.botId}
+                      label={bot.botName}
+                      primary={graph.selected === bot.botId}
+                      disabled={graph.busy}
+                      onPress={() => graph.select(bot.botId)}
+                    />
+                  ))}
+              </View>
             )}
-          </Text>
-        )}
-        {hostUnstated && (
-          <Text style={s.meta}>
-            {t('assistant.hostCapabilityMissing', '宿主未提供能力字段 ·')}{' '}
-            {session?.hostUnstated.map((field) => capabilityFieldLabels[field]).join('、')} ·{' '}
-            {t('assistant.hostCapabilityBlocked', '正式跨 Bot 派工不可用')}
-          </Text>
+          </>
         )}
         <Text style={s.small}>
           {PLANNER} {t('assistant.quota', '· 订阅额度，费用未知 · 确认前只读')}
@@ -225,7 +226,7 @@ export function NativeAssistantHome() {
           <Button
             key={item.uid}
             disabled={inCall || disabled || running}
-            label={bot + ' · ' + item.title.slice(0, 160) + '  ×'}
+            label={`${bot} · ${item.title.slice(0, 160)}  ×`}
             onPress={() => {
               invalidate()
               prior.current = undefined
@@ -377,7 +378,7 @@ export function NativeAssistantHome() {
         onDispatch={graph.dispatch}
         onPause={() => graph.halt('pause')}
         onCancel={() => graph.halt('cancel')}
-        onRevise={() => graph.revise(text)}
+        onRevise={() => void graph.compose(text, true)}
         onCorrect={correct}
       />
       <AssistantPreferences memory={memory} setMemory={setMemory} setStatus={setStatus} />

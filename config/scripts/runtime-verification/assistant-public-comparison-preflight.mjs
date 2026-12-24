@@ -18,10 +18,15 @@ const {
 } = require('../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 
 const args = process.argv.slice(2)
-const modes = ['--inspect-local-target', '--home-submit-once', '--home-receipt']
+const modes = [
+  '--inspect-local-target',
+  '--home-submit-once',
+  '--home-receipt',
+  '--project-routing-preflight'
+]
 if (args.length && (args.length !== 1 || !modes.includes(args[0]))) {
   throw new Error(
-    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target|--home-submit-once|--home-receipt]'
+    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target|--home-submit-once|--home-receipt|--project-routing-preflight]'
   )
 }
 process.env.ORCA_BACKGROUND_LAUNCH = '1'

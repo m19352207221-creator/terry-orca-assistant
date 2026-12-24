@@ -64,23 +64,25 @@ Use 保存清单文件 to save a copy from the native share sheet.
 
 ## Automatic routing and learning
 
-Before planning, the host ranks only the approved, current, unpaused Home items. A
-single matching Bot is selected by title, requested terms and agent metadata. A
-tie is reported as ambiguous and causes no model call or dispatch. The route reason
-is shown with the proposal. A completed, failed or canceled receipt updates a
-small
-deduplicated statistic keyed by item UID, task category and Bot ID. It affects
-later ranking only for that same item and category, so one project cannot train
-another. The user can pause learning from the Personal Preferences panel. The
-stats are bounded, contain request IDs only for de-duplication, and contain no
-audio, chat body or credentials. Import checks the source and schema before it can
-replace routing stats.
+Open the connected mobile Feed and tap Sparkles. Type a goal and choose 预览自动分工, or use
+开始通话 to preview a spoken goal. The preview uses a fresh host directory and already accessible
+project items. It ranks eligible Bots by owner-declared duties, approved item titles and valid
+feedback scoped to the same item and task category. Stable Bot identity breaks ordinary ties
+within a project. When project scope is unclear, the preview asks for a narrower scope.
 
-A proposal remains read-only. After one explicit confirmation, the existing owner
-comment RPC is used and the existing receipt observer remains the source of truth.
-This revision does not claim parallel multi-Bot execution or autonomous permission
-expansion. Complementary work that needs several Bots still asks for a narrower
-goal.
+Give one goal in ordinary language. Separate independent tasks with a phrase such as 再独立 or
+同时. Use 然后 or 再 for an ordered handoff. The graph reuses an item when it covers a composite
+goal and shows a combined result from the completed subtasks. To override automatic matching for
+one request, use 指定本次 Bot or say 让某某 Bot 来拟文案. Use 排除某某 Bot to exclude it, or
+取消指定 to return to automatic matching. An ambiguous, unavailable or unauthorized specified Bot
+stops the preview. Temporary selections are separate from the revocable learning preferences.
+
+The preview sends no mail. Confirm the graph once to authorize its read-only requests. The screen
+shows route reasons, progress, verified child results and a combined delivery. A host queue receipt
+keeps the child in progress until a matching answer arrives. Pausing, canceling or revising isolates
+the old graph's results. A local device checkpoint records request IDs before submission. After
+restart, the app observes old requests and cancels any tasks it had not attempted. It does not
+retry an uncertain write. Checkpoints stay on the device and are excluded from preference exports.
 
 ## Host capability fields for multi-Bot graphs
 
@@ -91,6 +93,9 @@ the Bot. The host repeats admission before each owner RPC comment. Live dispatch
 project ACL and enforce tool-free delivery. Ask mode provides no sandbox guarantee. The protocol, revocation rules and
 acceptance fixture are in [mobile/docs/host-capability-protocol.md](../mobile/docs/host-capability-protocol.md)
 and [docs/assistant-dispatch-manifest.md](assistant-dispatch-manifest.md).
+
+See the [automatic scheduling acceptance record](assistant-public-comparison-acceptance.md#automatic-project-routing)
+for the live scope refusal and the offline routing and recovery coverage.
 
 ## Boundaries
 

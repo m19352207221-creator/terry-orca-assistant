@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
 import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { useDictationCapture } from '../platform/audio-capture/dictation-capture'
@@ -13,6 +13,10 @@ import { useAssistantWork } from './use-assistant-work'
 import { suggest, plannerInput, failure, verifyScope, type Proposal } from './call-plan'
 import { PLANNER, CALL_TURNS } from '../../../src/shared/rpc-contract/speech/assistant-call'
 import { chooseAssistantRoute } from './assistant-routing'
+function retirePlan(generation: RefObject<number>, abort: RefObject<AbortController | null>) {
+  generation.current++
+  abort.current?.abort()
+}
 const id = () => Array.from(randomSecureBytes(12), (v) => v.toString(16).padStart(2, '0')).join('')
 export function useAssistantConversation() {
   const mic = useDictationCapture()
@@ -42,7 +46,8 @@ export function useAssistantConversation() {
   const { live, session, writing, load, receipts } = work
   const runningRef = useRef(live)
   runningRef.current = live
-  const graph = useAssistantGraph({ session, memory, setStatus })
+  const graphHost = work.graphHost()
+  const graph = useAssistantGraph({ host: graphHost, load: work.loadGraph, memory, setStatus })
   const learning = useAssistantLearning({
     receipts,
     plans,
@@ -52,8 +57,7 @@ export function useAssistantConversation() {
     setStatus
   })
   function invalidate() {
-    generation.current++
-    abort.current?.abort()
+    retirePlan(generation, abort)
     latest.current = undefined
     setPending('')
   }
@@ -71,8 +75,7 @@ export function useAssistantConversation() {
     return () => {
       sub.remove()
       call.current?.stop()
-      abort.current?.abort()
-      generation.current++
+      retirePlan(generation, abort)
     }
   }, [])
   async function plan(words: string, sessionId: string) {
@@ -93,7 +96,7 @@ export function useAssistantConversation() {
         memory.routing_feedback ?? []
       )
       if (route.kind !== 'selected') {
-        setStatus(route.reason + '。本次没有派工或模型调用。')
+        setStatus(`${route.reason}。本次没有派工或模型调用。`)
         return null
       }
       const routedScope = route.targets
@@ -132,7 +135,7 @@ export function useAssistantConversation() {
       latest.current = value
       setPlans((list) => [value, ...list])
       setStatus(value.blocked ?? '只读建议 · 已有任务不会自动变更')
-      return value.decision.goal + '。' + value.decision.rationale
+      return `${value.decision.goal}。${value.decision.rationale}`
     } catch (e) {
       if (token === generation.current) {
         setStatus(failure(e))
@@ -154,19 +157,17 @@ export function useAssistantConversation() {
     }
     const style = memory.confirmed_preferences.style
     const words = voice
-      ? '通话中每次停顿后自动发送转写，最多 ' +
-        CALL_TURNS +
-        ' 句或五分钟。音频只到配对电脑。本机语音读回时，点打断再说。'
+      ? `通话中每次停顿后自动发送转写，最多 ${
+          CALL_TURNS
+        } 句或五分钟。音频只到配对电脑。本机语音读回时，点打断再说。`
       : '仅发送本次输入，调用一次。'
     ask(
       '授权本次只读建议',
-      words +
-        '\n' +
-        PLANNER +
-        ' 使用电脑已有 ChatGPT 订阅，消耗额度，单价未知。仅发送本句、上一版目标、已确认的简短风格和以下标题及日期。请勿说出隐私。\n' +
-        session.scope.map((t) => t.item.title.slice(0, 160)).join('\n') +
-        '\n风格 · ' +
-        (style ?? '默认'),
+      `${words}\n${
+        PLANNER
+      } 使用电脑已有 ChatGPT 订阅，消耗额度，单价未知。仅发送本句、上一版目标、已确认的简短风格和以下标题及日期。请勿说出隐私。\n${session.scope
+        .map((t) => t.item.title.slice(0, 160))
+        .join('\n')}\n风格 · ${style ?? '默认'}`,
       voice ? '开始通话' : '给我建议',
       () => {
         if (call.current || writing.current) {
@@ -209,9 +210,49 @@ export function useAssistantConversation() {
       }
     )
   }
+  function startGraphCall() {
+    if (call.current || writing.current || !graphHost) {
+      setStatus('请先连接一台项目电脑。')
+      return
+    }
+    ask(
+      '开始任务通话？',
+      '语音发到配对电脑做本地转写。助理按项目和职责预览分工，确认派工前不会联系 Bot。',
+      '开始通话',
+      () => {
+        if (call.current || writing.current || graphHost.client.getState() !== 'connected') {
+          return
+        }
+        const c = new AssistantCall(graphHost.client, mic, reader, id(), {
+          view: setAudio,
+          turn: (words) =>
+            graph.compose(words.replace(/^(?:改口|修改)[，,：:\s]*/, ''), graph.active),
+          end: () => {
+            if (call.current === c) {
+              call.current = null
+              graph.discardPendingPreview()
+              setAudio(undefined)
+            }
+          }
+        })
+        call.current = c
+        setAudio({
+          state: '连接中',
+          turn: 0,
+          model: '',
+          note: '',
+          reading: false,
+          muted: false,
+          transcript: ''
+        })
+        void c.begin()
+      }
+    )
+  }
   return {
     ...work,
     graph,
+    startGraphCall,
     correct: learning.correct,
     memory,
     setMemory,

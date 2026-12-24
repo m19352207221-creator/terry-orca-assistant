@@ -1,6 +1,8 @@
 import type {
   Confirmation,
   DispatchRequest,
+  DispatchAdapter,
+  GraphSnapshot,
   GraphSummary,
   SubtaskRecord,
   SubtaskState
@@ -12,7 +14,7 @@ export const failedStates = new Set<SubtaskState>(['failed', 'rejected', 'timed-
 export const canceledStates = new Set<SubtaskState>(['canceled', 'stale', 'paused'])
 
 export function defaultRequestId(graphId: string, subtaskId: string, epoch: number) {
-  return graphId.slice(0, 60) + '-' + subtaskId + '-' + epoch
+  return `${graphId.slice(0, 60)}-${subtaskId}-${epoch}`
 }
 
 export type Dependency =
@@ -37,7 +39,7 @@ export function dependencyOf(
       waiting = true
       continue
     }
-    return { kind: 'blocked', reason: '上游任务未完成（' + dep.state + '），已取消' }
+    return { kind: 'blocked', reason: `上游任务未完成（${dep.state}），已取消` }
   }
   return waiting ? { kind: 'waiting' } : { kind: 'ready' }
 }
@@ -117,6 +119,7 @@ export function initialRecords(
           projectId: subtask.projectId ?? '',
           scope: 'public-project-readonly',
           evidenceTitle: subtask.evidenceTitle,
+          routeReason: subtask.routeReason,
           dependsOn: subtask.dependsOn,
           sideEffect: subtask.sideEffect,
           state: unconfirmed ? ('rejected' as SubtaskState) : ('pending' as SubtaskState),
@@ -124,5 +127,45 @@ export function initialRecords(
         }
       ]
     })
+  )
+}
+
+export function haltSubtask(
+  adapter: DispatchAdapter,
+  graph: TaskGraph,
+  entry: SubtaskRecord,
+  mode: 'pause' | 'cancel'
+) {
+  return adapter
+    .halt({
+      graphId: graph.graphId,
+      revision: graph.revision,
+      subtaskId: entry.subtaskId,
+      requestId: entry.requestId,
+      evidenceUid: entry.evidenceUid,
+      mode
+    })
+    .catch(() => ({ kind: 'refused' as const, reason: '???????' }))
+}
+
+export function restoredGraph(saved: GraphSnapshot, now: number): TaskGraph {
+  return {
+    version: 1,
+    graphId: saved.graphId,
+    revision: saved.revision,
+    parentGoal: saved.parentGoal,
+    createdAt: now,
+    budgetCap: saved.budgetCap,
+    maxParallel: 2,
+    subtasks: []
+  }
+}
+
+export function recoveredRecords(saved: readonly SubtaskRecord[]): Map<string, SubtaskRecord> {
+  return new Map(
+    saved.map((entry) => [
+      entry.subtaskId,
+      entry.state === 'pending' ? { ...entry, state: 'canceled', reason: '??????????????' } : entry
+    ])
   )
 }

@@ -86,6 +86,7 @@ describe('host assistant dispatch admission', () => {
         runtime: {
           bots: {
             assertEnabled() {},
+            enabled: () => true,
             list: () => [
               {
                 ...bot,
@@ -112,6 +113,7 @@ describe('host assistant dispatch admission', () => {
             contractVersion: 2,
             requestId: 'public-review-1',
             projectId: bot.projectId,
+            agent: 'codex',
             budget: 0,
             readOnly: true,
             outward: false,

@@ -115,7 +115,8 @@ export function admitAssistantDispatch(args: {
     readOnly: entry.readOnly,
     productionOutbound: entry.productionOutbound,
     source: 'owner-manifest',
-    updatedAt: manifest.updatedAt
+    updatedAt: manifest.updatedAt,
+    ...(entry.duties ? { duties: entry.duties } : {})
   }
   const refusal = assistantDispatchRefusal(
     readAssistantDispatchContract({ assistantDispatch: contract }),
