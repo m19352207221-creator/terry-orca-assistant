@@ -236,7 +236,21 @@ export function commentOnBotItem(
   text: string,
   extra: {
     images?: readonly string[]
-    assistantGuard?: { replaces?: string; version: number; botId: string; model: string }
+    assistantGuard?: {
+      replaces?: string
+      version: number
+      botId: string
+      model: string
+      dispatch?: {
+        contractVersion: 1
+        requestId: string
+        projectId: string
+        budget: number
+        readOnly: true
+        outward: boolean
+        scope: 'public-project-readonly'
+      }
+    }
     requestId?: string
     skills?: readonly BotItemCommentSkill[]
     /** The ask the comment answers; `plain`: it answers none. */

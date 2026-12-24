@@ -2,6 +2,13 @@ import type { z } from 'zod'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-session/agent-session-attachments'
 import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
+import { admitAssistantDispatch } from '../../../bots/assistant-dispatch-admission'
+import {
+  readAssistantDispatchLedger,
+  readAssistantDispatchManifest,
+  recordAssistantDispatchSpend
+} from '../../../bots/assistant-dispatch-manifest'
+import { BotItemError } from '../../../bots/bot-item-error'
 import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
@@ -28,7 +35,29 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
+    const dispatch = params.assistantGuard?.dispatch
+    if (dispatch) {
+      const { runtime } = context
+      const admission = admitAssistantDispatch({
+        bot: runtime.bots.list().find((entry) => entry.id === item.ownerBotId),
+        manifest: readAssistantDispatchManifest(),
+        ledger: readAssistantDispatchLedger(),
+        request: dispatch,
+        hasAttachments:
+          !!params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME),
+        hasSkills: !!params.skills?.length
+      })
+      if (!admission.ok) {
+        throw new BotItemError(
+          'not_owner',
+          `Assistant dispatch refused (${admission.refusal.code}): ${admission.refusal.message}`
+        )
+      }
+    }
     const eventId = await postOwnerComment(store, item, params, context, actor)
+    if (dispatch && eventId !== null) {
+      recordAssistantDispatchSpend(item.ownerBotId, dispatch.budget, dispatch.requestId)
+    }
     botItems.changed([item])
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
     void botItems

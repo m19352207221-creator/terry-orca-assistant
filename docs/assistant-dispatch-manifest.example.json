@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updatedAt": 1735000000000,
+  "bots": [
+    {
+      "botId": "验收-Bot",
+      "privacyScope": "public",
+      "acceptsProjectDispatch": true,
+      "readOnly": true,
+      "productionOutbound": false,
+      "budgetLimit": 0,
+      "budgetUsed": 0,
+      "allowedProjectIds": ["367"]
+    }
+  ]
+}

@@ -70,7 +70,20 @@ export function createOwnerDispatchAdapter(
       const out = await commentOnBotItem(client, item.uid, subtaskMessage(request), {
         plain: true,
         requestId: request.requestId,
-        assistantGuard: { version: item.version, botId: item.owner.botId, model: request.model }
+        assistantGuard: {
+          version: item.version,
+          botId: item.owner.botId,
+          model: request.model,
+          dispatch: {
+            contractVersion: 1,
+            requestId: request.requestId,
+            projectId: request.projectId,
+            budget: request.budget,
+            readOnly: true,
+            outward: request.sideEffect,
+            scope: request.scope
+          }
+        }
       })
       if (out.kind === 'refused') {
         return { kind: 'refused', reason: '电脑拒绝了请求，请核对权限和事项版本' }

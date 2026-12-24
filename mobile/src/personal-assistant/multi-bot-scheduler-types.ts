@@ -9,6 +9,8 @@ export type DispatchRequest = {
   model: string
   goal: string
   evidenceUid: string
+  projectId: string
+  scope: 'public-project-readonly'
   permission: 'read-only'
   budget: number
   sideEffect: boolean
@@ -69,6 +71,8 @@ export type SubtaskRecord = {
   budget: number
   goal: string
   evidenceUid: string
+  projectId: string
+  scope: 'public-project-readonly'
   evidenceTitle: string
   dependsOn: readonly string[]
   sideEffect: boolean

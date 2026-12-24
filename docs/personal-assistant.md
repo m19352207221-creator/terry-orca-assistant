@@ -84,12 +84,12 @@ goal.
 
 ## Host capability fields for multi-Bot graphs
 
-The multi-Bot task graph needs four per-Bot facts the host must state: project
-visibility, whether the Bot accepts project dispatch, its dispatch budget limit
-and the amount already spent. No host in this revision states them, so every Bot
-is excluded, the phone shows 宿主未提供能力字段 with the missing field names and keeps
-the compose button disabled. The protocol, the refusal rules and what a host must
-add are in [mobile/docs/host-capability-protocol.md](../mobile/docs/host-capability-protocol.md).
+The multi-Bot task graph reads the versioned `assistantDispatch` contract from the host's owner-view
+`bots.list` records. It requires privacy scope, dispatch consent, budget limit and usage, project
+allowlists, read-only and outbound flags, source and update time. Missing or unknown fields exclude
+the Bot. The host repeats admission before each owner RPC comment. The protocol, revocation rules and
+acceptance fixture are in [mobile/docs/host-capability-protocol.md](../mobile/docs/host-capability-protocol.md)
+and [docs/assistant-dispatch-manifest.md](assistant-dispatch-manifest.md).
 
 ## Boundaries
 

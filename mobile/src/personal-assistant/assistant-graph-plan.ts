@@ -6,7 +6,13 @@ import {
   type SubtaskRequirement
 } from './bot-capability'
 import { chooseAssistantRoute } from './assistant-routing'
-import { composeTaskGraph, splitClauses, type Clause, type TaskGraph } from './task-graph'
+import {
+  composeTaskGraph,
+  outwardClause,
+  splitClauses,
+  type Clause,
+  type TaskGraph
+} from './task-graph'
 import type { Target } from './call-plan'
 import type { RoutingStat } from './native-assistant-policy'
 import type { LearningEntry } from './routing-feedback'
@@ -59,7 +65,10 @@ export function planTaskGraph(input: {
       if (!capability) {
         return { kind: 'unresolved', reason: '无法核对 Bot 能力' }
       }
-      const reason = botExclusion(capability, requirement)
+      const reason = botExclusion(capability, {
+        ...requirement,
+        outward: outwardClause.test(clause.text)
+      })
       if (reason) {
         return { kind: 'unresolved', reason: '该 Bot 不可用：' + reason }
       }
@@ -74,7 +83,8 @@ export function planTaskGraph(input: {
         agent: capability.agent,
         model: capability.model,
         evidenceUid: target.item.uid,
-        evidenceTitle: target.item.title
+        evidenceTitle: target.item.title,
+        projectId: capability.projectId
       }
     }
   })

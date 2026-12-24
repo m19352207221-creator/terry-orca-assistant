@@ -9,6 +9,7 @@ export type SubtaskSpec = {
   goal: string
   evidenceUid: string
   evidenceTitle: string
+  projectId?: string
   permission: 'read-only'
   budget: number
   dependsOn: readonly string[]
@@ -140,6 +141,7 @@ export type ClauseAssignment =
       model: string
       evidenceUid: string
       evidenceTitle: string
+      projectId?: string
     }
   | { kind: 'unresolved'; reason: string }
 
@@ -173,6 +175,7 @@ export function composeTaskGraph(input: {
       goal: clause.text,
       evidenceUid: assigned.evidenceUid,
       evidenceTitle: assigned.evidenceTitle,
+      projectId: assigned.projectId,
       permission: input.requirement.permission,
       budget: input.requirement.budget,
       dependsOn: clause.after === null ? [] : ['s' + (clause.after + 1)],

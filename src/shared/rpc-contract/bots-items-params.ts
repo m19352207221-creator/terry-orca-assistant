@@ -208,7 +208,19 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
           replaces: z.string().min(8).max(96).optional(),
           version: z.number().int().positive(),
           botId: z.string().min(1),
-          model: z.string().min(1)
+          model: z.string().min(1),
+          // A cross-Bot assistant dispatch: the host re-checks every field against its own manifest.
+          dispatch: z
+            .strictObject({
+              contractVersion: z.literal(1),
+              requestId: z.string().min(8).max(96),
+              projectId: z.string().min(1).max(256),
+              budget: z.number().int().nonnegative(),
+              readOnly: z.literal(true),
+              outward: z.boolean(),
+              scope: z.literal('public-project-readonly')
+            })
+            .optional()
         })
         .optional(),
       ...Owner,
@@ -234,6 +246,12 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
       skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional()
     })
     .refine((value) => value.text.trim() || value.images?.length, 'Missing text')
+    .refine(
+      (value) =>
+        !value.assistantGuard?.dispatch ||
+        value.assistantGuard.dispatch.requestId === value.requestId,
+      'Dispatch request id must match the comment request id'
+    )
 )
 
 /** One status for one or many items; Cancel may carry a reason, Waiting needs a note, Needs you may

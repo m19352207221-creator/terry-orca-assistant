@@ -223,7 +223,7 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
               revision: current.revision,
               subtaskId: entry.subtaskId,
               requestId: entry.requestId,
-              evidenceUid: entry.evidenceUid
+              evidenceUid: entry.evidenceUid,
             })
             .catch(() => ({ kind: 'unknown' as const, reason: '读取失败' }))
         }))

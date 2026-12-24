@@ -32,27 +32,35 @@ export function botCapabilityDirectory(
     .map((row): BotCapability => {
       const host = readHostBotCapabilityFacts(row.bot)
       for (const field of HOST_CAPABILITY_FIELDS) {
-        if (!host.missing.includes(field)) {
+        if (!host.missing.includes(field) && !host.unknown.includes(field)) {
           stated.add(field)
         }
       }
-      const visibility = host.stated.projectVisibility
+      const privacyScope = host.stated.privacyScope
       return {
+        contractVersion: host.version,
         botId: row.bot.id,
         botName: row.bot.name,
         model: row.bot.launch?.model ?? null,
         agent: row.bot.agent,
         paused: row.bot.paused,
         closed: !!row.offline || !row.bot.chatSessionId,
+        projectId: row.bot.projectId,
         privateProject: row.bot.shareViewer
           ? true
-          : visibility === undefined
+          : privacyScope === undefined
             ? 'unknown'
-            : visibility === 'private',
+            : privacyScope === 'private',
+        privacyScope: host.stated.privacyScope ?? 'unknown',
         acceptsProjectDispatch: host.stated.acceptsProjectDispatch ?? 'unknown',
         permissionMode: row.bot.permissionMode ?? null,
         budgetLimit: host.stated.budgetLimit ?? null,
         budgetUsed: host.stated.budgetUsed ?? null,
+        allowedProjectIds: host.stated.allowedProjectIds ?? null,
+        readOnly: host.stated.readOnly ?? 'unknown',
+        productionOutbound: host.stated.productionOutbound ?? 'unknown',
+        source: host.stated.source ?? null,
+        updatedAt: host.stated.updatedAt ?? null,
         verifiable: readable.has(row.bot.id)
       }
     })

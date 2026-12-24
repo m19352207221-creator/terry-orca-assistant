@@ -84,6 +84,8 @@ export function dispatchRequestFor(
     model: entry.model,
     goal: entry.goal,
     evidenceUid: entry.evidenceUid,
+    projectId: entry.projectId,
+    scope: entry.scope,
     permission: entry.permission,
     budget: entry.budget,
     sideEffect: entry.sideEffect
@@ -112,6 +114,8 @@ export function initialRecords(
           budget: subtask.budget,
           goal: subtask.goal,
           evidenceUid: subtask.evidenceUid,
+          projectId: subtask.projectId ?? '',
+          scope: 'public-project-readonly',
           evidenceTitle: subtask.evidenceTitle,
           dependsOn: subtask.dependsOn,
           sideEffect: subtask.sideEffect,

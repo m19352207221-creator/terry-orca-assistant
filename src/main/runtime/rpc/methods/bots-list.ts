@@ -1,5 +1,10 @@
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import {
+  assistantDispatchBlockOf,
+  readAssistantDispatchLedger,
+  readAssistantDispatchManifest
+} from '../../../bots/assistant-dispatch-manifest'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
@@ -40,6 +45,11 @@ export const BOT_LIST_METHOD = defineMethod({
     }
     const ui = runtime.getUIState()
     const viewer = itemsViewerOf(context)
+    // The owner's own view only: a teammate's shared copy never carries a dispatch contract.
+    const manifest = readAssistantDispatchManifest()
+    const ledger = manifest
+      ? readAssistantDispatchLedger()
+      : { version: 1 as const, spent: {}, requests: {} }
     const webhooks = runtime.getWebhooks()
     const signInServer = orcaSignInServer(runtime)
     return {
@@ -48,7 +58,8 @@ export const BOT_LIST_METHOD = defineMethod({
       bots: listing.bots.map((bot) => ({
         ...bot,
         itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
+        itemActivityMarks: bot.itemActivityMarks ?? {},
+        ...assistantDispatchBlockOf({ botId: bot.id, manifest, ledger })
       })),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),

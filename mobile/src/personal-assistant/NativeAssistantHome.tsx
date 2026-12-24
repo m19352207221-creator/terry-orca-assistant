@@ -20,10 +20,15 @@ export function NativeAssistantHome() {
   }
   const router = useRouter()
   const capabilityFieldLabels: Record<HostCapabilityField, string> = {
-    projectVisibility: t('assistant.capabilityProjectVisibility', '公共或私人'),
-    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', '是否接受项目派工'),
-    budgetLimit: t('assistant.capabilityBudgetLimit', '预算上限'),
-    budgetUsed: t('assistant.capabilityBudgetUsed', '已用额度')
+    privacyScope: t('assistant.capabilityPrivacyScope', 'public/private privacy scope'),
+    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', 'accepts project dispatch'),
+    budgetLimit: t('assistant.capabilityBudgetLimit', 'budget limit'),
+    budgetUsed: t('assistant.capabilityBudgetUsed', 'budget used'),
+    allowedProjectIds: t('assistant.capabilityAllowedProjects', 'allowed project IDs'),
+    readOnly: t('assistant.capabilityReadOnly', 'read-only capability'),
+    productionOutbound: t('assistant.capabilityProductionOutbound', 'production outbound'),
+    source: t('assistant.capabilitySource', 'manifest source'),
+    updatedAt: t('assistant.capabilityUpdatedAt', 'contract update time')
   }
   const {
     session,

@@ -20,6 +20,7 @@ export const phoneBotSchema = z.looseObject({
   // Its handle, in what people type to ask it: `@Orca <folder>`, `bot:<folder>`.
   folder: z.string(),
   folderWorkspaceId: z.string().min(1),
+  projectId: z.string().min(1).optional(),
   avatar: z.string().nullable(),
   avatarColor: BotSchema.shape.avatarColor,
   // A newer host's outfit this phone doesn't draw reads as none.

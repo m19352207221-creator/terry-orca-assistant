@@ -8,13 +8,14 @@ import { planTaskGraph } from './assistant-graph-plan'
 import type { Target } from './call-plan'
 
 const HOST = 'host-1'
-const requirement = { permission: 'read-only', budget: 1 } as const
+const requirement = { permission: 'read-only', budget: 1, projectId: 'project-367' } as const
 
 /** One Bot as a host's `bots.list` sends it, plus whatever else that host may state about it. */
 const hostRecord = (id: string, stated?: Record<string, unknown>) => ({
   id,
   name: id + ' Bot',
   folder: id,
+  projectId: 'project-367',
   folderWorkspaceId: 'ws-' + id,
   hostId: 'local',
   avatar: null,
@@ -90,20 +91,31 @@ const directory = (rows: readonly HomeBotRow[], readable: readonly string[] = []
   botCapabilityDirectory(rows, HOST, new Set(readable))
 
 const stated = {
-  projectVisibility: 'public',
+  version: 1,
+  privacyScope: 'public',
   acceptsProjectDispatch: true,
   budgetLimit: 5,
-  budgetUsed: 1
+  budgetUsed: 1,
+  allowedProjectIds: ['project-367'],
+  readOnly: true,
+  productionOutbound: false,
+  source: 'owner-manifest',
+  updatedAt: 2
 }
 
 describe('capability directory over real bots.list records', () => {
   it('keeps every Bot out and names the fields when the host states none', () => {
     const result = directory([row('review'), row('shoot')], ['review', 'shoot'])
     expect(result.hostUnstated).toEqual([
-      'projectVisibility',
+      'privacyScope',
       'acceptsProjectDispatch',
       'budgetLimit',
-      'budgetUsed'
+      'budgetUsed',
+      'allowedProjectIds',
+      'readOnly',
+      'productionOutbound',
+      'source',
+      'updatedAt'
     ])
     const { eligible, excluded } = eligibleBots(result.entries, requirement)
     expect(eligible).toEqual([])
@@ -118,28 +130,27 @@ describe('capability directory over real bots.list records', () => {
     expect(result.hostUnstated).toEqual([])
     const { eligible, excluded } = eligibleBots(result.entries, requirement)
     expect(excluded).toEqual([])
-    expect(eligible).toEqual([
-      {
-        botId: 'review',
-        botName: 'review Bot',
-        model: 'gpt-6.3-astra',
-        agent: 'codex',
-        paused: false,
-        closed: false,
-        privateProject: false,
-        acceptsProjectDispatch: true,
-        permissionMode: 'ask',
-        budgetLimit: 5,
-        budgetUsed: 1,
-        verifiable: true
-      }
-    ])
+    expect(eligible).toHaveLength(1)
+    expect(eligible[0]).toMatchObject({
+      botId: 'review',
+      botName: 'review Bot',
+      model: 'gpt-6.3-astra',
+      agent: 'codex',
+      paused: false,
+      closed: false,
+      privateProject: false,
+      acceptsProjectDispatch: true,
+      permissionMode: 'ask',
+      budgetLimit: 5,
+      budgetUsed: 1,
+      verifiable: true
+    })
   })
 
   it('excludes a private Bot, a Bot that refuses project dispatch and one over budget', () => {
     const result = directory(
       [
-        row('private', { ...stated, projectVisibility: 'private' }),
+        row('private', { ...stated, privacyScope: 'private' }),
         row('refuses', { ...stated, acceptsProjectDispatch: false }),
         row('spent', { ...stated, budgetLimit: 1, budgetUsed: 1 })
       ],
