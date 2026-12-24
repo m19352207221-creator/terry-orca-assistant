@@ -7,6 +7,7 @@ import { Button, s } from './assistant-controls'
 import { AssistantPreferences } from './AssistantPreferences'
 import { TaskGraphCard } from './TaskGraphCard'
 import { useAssistantConversation } from './use-assistant-conversation'
+import type { HostCapabilityField } from './host-capability-protocol'
 export function NativeAssistantHome() {
   const t = useMobileTranslation()
   const labels = {
@@ -18,6 +19,12 @@ export function NativeAssistantHome() {
     canceled: t('assistant.canceled', '已取消')
   }
   const router = useRouter()
+  const capabilityFieldLabels: Record<HostCapabilityField, string> = {
+    projectVisibility: t('assistant.capabilityProjectVisibility', '公共或私人'),
+    acceptsProjectDispatch: t('assistant.capabilityAcceptsDispatch', '是否接受项目派工'),
+    budgetLimit: t('assistant.capabilityBudgetLimit', '预算上限'),
+    budgetUsed: t('assistant.capabilityBudgetUsed', '已用额度')
+  }
   const {
     session,
     setSession,
@@ -52,6 +59,7 @@ export function NativeAssistantHome() {
     correct
   } = useAssistantConversation()
   const disabled = !!pending || busy || updating
+  const hostUnstated = !!session?.hostUnstated.length
   return (
     <ScrollView
       contentContainerStyle={s.page}
@@ -148,13 +156,20 @@ export function NativeAssistantHome() {
                   />
                   <Button
                     label={t('assistant.graphCompose', '生成任务图')}
-                    disabled={!text.trim() || disabled}
+                    disabled={!text.trim() || disabled || hostUnstated}
                     onPress={() => graph.compose(text)}
                   />
                 </>
               )}
             </View>
           </>
+        )}
+        {hostUnstated && (
+          <Text style={s.meta}>
+            {t('assistant.hostCapabilityMissing', '宿主未提供能力字段 ·')}{' '}
+            {session?.hostUnstated.map((field) => capabilityFieldLabels[field]).join('、')} ·{' '}
+            {t('assistant.hostCapabilityBlocked', '正式跨 Bot 派工不可用')}
+          </Text>
         )}
         <Text style={s.small}>
           {PLANNER} {t('assistant.quota', '· 订阅额度，费用未知 · 确认前只读')}

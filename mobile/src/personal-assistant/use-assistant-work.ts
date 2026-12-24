@@ -9,6 +9,7 @@ import { readScopeCandidates } from './assistant-scope-read'
 import { ask } from './assistant-controls'
 import { botCapabilityDirectory } from './assistant-capability-directory'
 import type { BotCapability } from './bot-capability'
+import type { HostCapabilityField } from './host-capability-protocol'
 import type { AssistantCall } from './live-call'
 import { type Proposal, type Target, type Receipt, messageFor, createDelegation } from './call-plan'
 type Row = Extract<HomeBotRow, { kind: 'bot' }>
@@ -19,6 +20,7 @@ type Session = {
   eligible: (t: Target) => boolean
   work: ReturnType<typeof createDelegation>
   capabilities: BotCapability[]
+  hostUnstated: readonly HostCapabilityField[]
 }
 const active = (r: Receipt) =>
   !r.replacedBy && (r.state === 'queued' || r.state === 'running' || r.unknown)
@@ -129,7 +131,7 @@ export function useAssistantWork({
             const readable = new Set(
               candidates.filter((_, index) => lists[index]?.readable).map((row) => row.bot.id)
             )
-            const capabilities = botCapabilityDirectory(bots.rows, first.pairedHostId, readable)
+            const directory = botCapabilityDirectory(bots.rows, first.pairedHostId, readable)
             const eligible = (t: Target) =>
               current.current.some(
                 (r) =>
@@ -145,7 +147,8 @@ export function useAssistantWork({
               host: first.pairedHostId,
               work,
               eligible,
-              capabilities
+              capabilities: directory.entries,
+              hostUnstated: directory.hostUnstated
             })
             setShowScope(true)
             setStatus(

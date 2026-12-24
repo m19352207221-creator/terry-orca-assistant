@@ -82,6 +82,15 @@ This revision does not claim parallel multi-Bot execution or autonomous permissi
 expansion. Complementary work that needs several Bots still asks for a narrower
 goal.
 
+## Host capability fields for multi-Bot graphs
+
+The multi-Bot task graph needs four per-Bot facts the host must state: project
+visibility, whether the Bot accepts project dispatch, its dispatch budget limit
+and the amount already spent. No host in this revision states them, so every Bot
+is excluded, the phone shows 宿主未提供能力字段 with the missing field names and keeps
+the compose button disabled. The protocol, the refusal rules and what a host must
+add are in [mobile/docs/host-capability-protocol.md](../mobile/docs/host-capability-protocol.md).
+
 ## Boundaries
 
 - The phone requests scoped item summaries from up to five eligible local Home rooms
