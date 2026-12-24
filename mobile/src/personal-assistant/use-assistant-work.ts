@@ -5,9 +5,10 @@ import type { HomeBotRow } from '../home/bots/home-bot-rows'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { readBotItems } from '../bots/items/bot-item-operations'
+import { readScopeCandidates } from './assistant-scope-read'
 import { ask } from './assistant-controls'
-import { availableWork } from './native-assistant-policy'
+import { botCapabilityDirectory } from './assistant-capability-directory'
+import type { BotCapability } from './bot-capability'
 import type { AssistantCall } from './live-call'
 import { type Proposal, type Target, type Receipt, messageFor, createDelegation } from './call-plan'
 type Row = Extract<HomeBotRow, { kind: 'bot' }>
@@ -17,6 +18,7 @@ type Session = {
   scope: Target[]
   eligible: (t: Target) => boolean
   work: ReturnType<typeof createDelegation>
+  capabilities: BotCapability[]
 }
 const active = (r: Receipt) =>
   !r.replacedBy && (r.state === 'queued' || r.state === 'running' || r.unknown)
@@ -115,38 +117,19 @@ export function useAssistantWork({
         prior.current = undefined
         setUpdating(true)
         setStatus('正在核对开放事项…')
-        void Promise.all(
-          candidates.map(async (row) => {
-            const result = await readBotItems(client, row.bot.id, {
-              closedOnly: false,
-              chatIds: [row.bot.chatSessionId!]
-            })
-            if (result.kind !== 'read') {
-              return []
-            }
-            return result.value.items
-              .filter(
-                (i) =>
-                  i.owner.botId === row.bot.id &&
-                  i.chat.id === row.bot.chatSessionId &&
-                  availableWork(i)
-              )
-              .map((item) => ({
-                item,
-                bot: row.bot.name,
-                model: row.bot.launch?.model ?? null,
-                agent: row.bot.agent
-              }))
-          })
-        )
+        void readScopeCandidates(client, candidates)
           .then((lists) => {
             if (token !== generation.current) {
               return
             }
             const scope = lists
-              .flat()
+              .flatMap((list) => list.targets)
               .sort((a, b) => b.item.lastActivityAt - a.item.lastActivityAt)
               .slice(0, 5)
+            const readable = new Set(
+              candidates.filter((_, index) => lists[index]?.readable).map((row) => row.bot.id)
+            )
+            const capabilities = botCapabilityDirectory(bots.rows, first.pairedHostId, readable)
             const eligible = (t: Target) =>
               current.current.some(
                 (r) =>
@@ -156,7 +139,14 @@ export function useAssistantWork({
                   r.bot.agent === t.agent
               )
             const work = createDelegation(client, eligible)
-            setSession({ client, scope, host: first.pairedHostId, work, eligible })
+            setSession({
+              client,
+              scope,
+              host: first.pairedHostId,
+              work,
+              eligible,
+              capabilities
+            })
             setShowScope(true)
             setStatus(
               scope.length

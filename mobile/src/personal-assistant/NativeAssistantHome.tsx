@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router'
 import { PLANNER } from '../../../src/shared/rpc-contract/speech/assistant-call'
 import { Button, s } from './assistant-controls'
 import { AssistantPreferences } from './AssistantPreferences'
+import { TaskGraphCard } from './TaskGraphCard'
 import { useAssistantConversation } from './use-assistant-conversation'
 export function NativeAssistantHome() {
   const t = useMobileTranslation()
@@ -46,7 +47,9 @@ export function NativeAssistantHome() {
     latest,
     inCall,
     invalidate,
-    authorize
+    authorize,
+    graph,
+    correct
   } = useAssistantConversation()
   const disabled = !!pending || busy || updating
   return (
@@ -143,6 +146,11 @@ export function NativeAssistantHome() {
                     disabled={!text.trim() || disabled}
                     onPress={() => authorize(false)}
                   />
+                  <Button
+                    label={t('assistant.graphCompose', '生成任务图')}
+                    disabled={!text.trim() || disabled}
+                    onPress={() => graph.compose(text)}
+                  />
                 </>
               )}
             </View>
@@ -231,6 +239,11 @@ export function NativeAssistantHome() {
             {p.routeReason && (
               <Text selectable style={s.small}>
                 {t('assistant.routeBasis', '路由依据')} · {p.routeReason}
+              </Text>
+            )}
+            {!!p.routeBasis?.length && (
+              <Text selectable style={s.small}>
+                {t('assistant.learningBasis', '学习依据 ·')} {p.routeBasis.join('；')}
               </Text>
             )}
             {p === latest.current &&
@@ -326,6 +339,18 @@ export function NativeAssistantHome() {
           </View>
         )
       })}
+      <TaskGraphCard
+        plan={graph.plan}
+        snapshot={graph.snapshot}
+        busy={graph.busy}
+        active={graph.active}
+        disabled={disabled || inCall}
+        onDispatch={graph.dispatch}
+        onPause={() => graph.halt('pause')}
+        onCancel={() => graph.halt('cancel')}
+        onRevise={() => graph.revise(text)}
+        onCorrect={correct}
+      />
       <AssistantPreferences memory={memory} setMemory={setMemory} setStatus={setStatus} />
     </ScrollView>
   )

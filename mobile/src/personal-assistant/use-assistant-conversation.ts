@@ -2,8 +2,10 @@ import { useRef, useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { useDictationCapture } from '../platform/audio-capture/dictation-capture'
-import { readPortableMemory, writePortableMemory } from './portable-memory'
+import { readPortableMemory } from './portable-memory'
 import { emptyPortableMemory } from './native-assistant-policy'
+import { useAssistantGraph } from './use-assistant-graph'
+import { useAssistantLearning } from './use-assistant-learning'
 import { AssistantCall, type CallView } from './live-call'
 import { reader } from './reader'
 import { ask } from './assistant-controls'
@@ -11,7 +13,6 @@ import { useAssistantWork } from './use-assistant-work'
 import { suggest, plannerInput, failure, verifyScope, type Proposal } from './call-plan'
 import { PLANNER, CALL_TURNS } from '../../../src/shared/rpc-contract/speech/assistant-call'
 import { chooseAssistantRoute } from './assistant-routing'
-import { recordRoutingOutcome } from './routing-learning'
 const id = () => Array.from(randomSecureBytes(12), (v) => v.toString(16).padStart(2, '0')).join('')
 export function useAssistantConversation() {
   const mic = useDictationCapture()
@@ -27,7 +28,6 @@ export function useAssistantConversation() {
   const latest = useRef<Proposal | undefined>(undefined)
   const generation = useRef(0)
   const revision = useRef(0)
-  const learningSeen = useRef(new Set<string>())
   const abort = useRef<AbortController | null>(null)
   const inCall = !!call.current
   const work = useAssistantWork({
@@ -42,64 +42,21 @@ export function useAssistantConversation() {
   const { live, session, writing, load, receipts } = work
   const runningRef = useRef(live)
   runningRef.current = live
+  const graph = useAssistantGraph({ session, memory, setStatus })
+  const learning = useAssistantLearning({
+    receipts,
+    plans,
+    snapshot: graph.snapshot,
+    memory,
+    setMemory,
+    setStatus
+  })
   function invalidate() {
     generation.current++
     abort.current?.abort()
     latest.current = undefined
     setPending('')
   }
-  useEffect(() => {
-    let nextMemory = memory
-    let changed = false
-    for (const receipt of receipts) {
-      if (
-        !['succeeded', 'failed', 'canceled'].includes(receipt.state) ||
-        learningSeen.current.has(receipt.requestId)
-      ) {
-        continue
-      }
-      const planForReceipt = plans.find((plan) => plan.requestId === receipt.requestId)
-      if (!planForReceipt?.target) {
-        continue
-      }
-      learningSeen.current.add(receipt.requestId)
-      nextMemory = recordRoutingOutcome(
-        nextMemory,
-        {
-          version: 1,
-          revision: planForReceipt.revision,
-          goal: planForReceipt.decision.goal,
-          rationale: planForReceipt.decision.rationale,
-          references: [
-            {
-              uid: planForReceipt.target.item.uid,
-              number: planForReceipt.target.item.number,
-              title: planForReceipt.target.item.title
-            }
-          ],
-          candidate_bot: {
-            id: planForReceipt.target.item.owner.botId,
-            name: planForReceipt.target.bot
-          },
-          model: { name: planForReceipt.model, calls: 'unknown', cost: planForReceipt.cost },
-          expected_calls: 'unknown',
-          expected_cost: planForReceipt.cost,
-          side_effects: [],
-          requires_confirmation: true
-        },
-        receipt
-      )
-      changed = true
-    }
-    if (changed && nextMemory !== memory) {
-      setMemory(nextMemory)
-      try {
-        writePortableMemory(nextMemory)
-      } catch {
-        setStatus('路由学习记录未能保存，仍保留当前结果')
-      }
-    }
-  }, [receipts, plans, memory, setStatus])
   useEffect(() => {
     try {
       setMemory(readPortableMemory() ?? emptyPortableMemory())
@@ -129,7 +86,12 @@ export function useAssistantConversation() {
     setPending(words)
     setStatus('正在生成只读建议…')
     try {
-      const route = chooseAssistantRoute(words, session.scope, memory.routing_stats)
+      const route = chooseAssistantRoute(
+        words,
+        session.scope,
+        memory.routing_stats,
+        memory.routing_feedback ?? []
+      )
       if (route.kind !== 'selected') {
         setStatus(route.reason + '。本次没有派工或模型调用。')
         return null
@@ -151,6 +113,7 @@ export function useAssistantConversation() {
         return null
       }
       value.routeReason = route.reason
+      value.routeBasis = route.candidates.find((entry) => entry.botId === route.botId)?.basis
       if (value.target) {
         await verifyScope(
           session.client,
@@ -248,6 +211,8 @@ export function useAssistantConversation() {
   }
   return {
     ...work,
+    graph,
+    correct: learning.correct,
     memory,
     setMemory,
     showScope,

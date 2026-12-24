@@ -31,6 +31,8 @@ export type Proposal = AssistantReplyData & {
   target?: Target
   blocked?: string
   routeReason?: string
+  /** The learning entries that moved this candidate, shown on the phone. */
+  routeBasis?: string[]
 }
 export type Receipt = AssistantReceipt & {
   result?: string

@@ -16,7 +16,8 @@ export function writePortableMemory(input: PortableMemoryInput): string {
   file.writeSync(
     exportPortableMemory({
       confirmed_preferences: input.confirmed_preferences,
-      routing_stats: input.routing_stats
+      routing_stats: input.routing_stats,
+      routing_feedback: input.routing_feedback
     })
   )
   return file.uri

@@ -1,5 +1,6 @@
 import type { Target } from './call-plan'
 import type { RoutingStat } from './native-assistant-policy'
+import { learningBasis, learningScore, type LearningEntry } from './routing-feedback'
 
 export type RoutingCandidate = {
   botId: string
@@ -7,6 +8,8 @@ export type RoutingCandidate = {
   target: Target
   score: number
   reason: string
+  /** The learning entries that moved this candidate's score, for the phone to show. */
+  basis: string[]
 }
 
 export type RoutingDecision =
@@ -47,7 +50,7 @@ function matches(need: string, text: string) {
   return text.toLowerCase().includes(need.toLowerCase())
 }
 
-function routeCategory(words: string) {
+export function routeCategory(words: string) {
   const text = words.toLowerCase()
   if (/(清单|核对|验收|检查)/.test(text)) {
     return 'checklist'
@@ -72,13 +75,34 @@ function statFor(stats: readonly RoutingStat[], target: Target, words: string) {
     .reduce((sum, stat) => sum + stat.successes * 2 - stat.failures - stat.reworks * 0.5, 0)
 }
 
-function candidateScore(words: string, target: Target, stats: readonly RoutingStat[]) {
+function candidateScore(
+  words: string,
+  target: Target,
+  stats: readonly RoutingStat[],
+  learning: readonly LearningEntry[]
+) {
   const requested = terms(words)
   const haystack = [target.item.title, target.bot, target.agent].join(' ')
   const matched = requested.filter((term) => matches(term, haystack))
+  const scope = {
+    project: target.item.uid,
+    category: routeCategory(words),
+    botId: target.item.owner.botId
+  }
   return {
-    score: matched.length * 10 + Math.max(-5, Math.min(5, statFor(stats, target, words))),
-    matched
+    score:
+      matched.length * 10 +
+      Math.max(-5, Math.min(5, statFor(stats, target, words))) +
+      learningScore(learning, scope),
+    matched,
+    basis: learningBasis(learning, scope).map(
+      (entry) =>
+        (entry.source === 'user-correction' ? '明确纠正' : '终态回执') +
+        ' ' +
+        new Date(entry.at).toISOString().slice(0, 10) +
+        ' · ' +
+        entry.note
+    )
   }
 }
 
@@ -89,7 +113,8 @@ function candidateScore(words: string, target: Target, stats: readonly RoutingSt
 export function chooseAssistantRoute(
   words: string,
   targets: readonly Target[],
-  stats: readonly RoutingStat[] = []
+  stats: readonly RoutingStat[] = [],
+  learning: readonly LearningEntry[] = []
 ): RoutingDecision {
   const grouped = new Map<string, Target[]>()
   for (const target of targets) {
@@ -103,7 +128,7 @@ export function chooseAssistantRoute(
   const candidates = [...grouped.entries()]
     .map(([botId, items]) => {
       const ranked = items
-        .map((target) => ({ target, ...candidateScore(words, target, stats) }))
+        .map((target) => ({ target, ...candidateScore(words, target, stats, learning) }))
         .sort((a, b) => b.score - a.score)
       const best = ranked[0]!
       const matched = best.matched.length ? best.matched.join('、') : '单一可用候选'
@@ -112,7 +137,8 @@ export function chooseAssistantRoute(
         botName: best.target.bot,
         target: best.target,
         score: best.score,
-        reason: '命中 ' + matched
+        reason: '命中 ' + matched,
+        basis: best.basis
       }
     })
     .sort((a, b) => b.score - a.score || a.botId.localeCompare(b.botId))
@@ -128,8 +154,8 @@ export function chooseAssistantRoute(
     .get(top.botId)!
     .slice()
     .sort((a, b) => {
-      const aScore = candidateScore(words, a, stats).score
-      const bScore = candidateScore(words, b, stats).score
+      const aScore = candidateScore(words, a, stats, learning).score
+      const bScore = candidateScore(words, b, stats, learning).score
       return bScore - aScore
     })
   return {
