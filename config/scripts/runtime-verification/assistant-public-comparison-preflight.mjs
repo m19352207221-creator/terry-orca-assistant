@@ -22,11 +22,14 @@ const modes = [
   '--inspect-local-target',
   '--home-submit-once',
   '--home-receipt',
-  '--project-routing-preflight'
+  '--project-routing-preflight',
+  '--plain-text-preview',
+  '--plain-text-submit-once',
+  '--plain-text-receipt'
 ]
 if (args.length && (args.length !== 1 || !modes.includes(args[0]))) {
   throw new Error(
-    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target|--home-submit-once|--home-receipt|--project-routing-preflight]'
+    'Usage: node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs [--inspect-local-target|--home-submit-once|--home-receipt|--project-routing-preflight|--plain-text-preview|--plain-text-submit-once|--plain-text-receipt]'
   )
 }
 process.env.ORCA_BACKGROUND_LAUNCH = '1'

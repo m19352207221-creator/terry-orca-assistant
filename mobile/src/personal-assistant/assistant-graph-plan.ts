@@ -21,6 +21,8 @@ import { readAssignmentIntent, type AssignmentIntent } from './assistant-assignm
 export type GraphPlan =
   | {
       kind: 'ready'
+      mode?: 'public-project-readonly' | 'plain-text-home-qa'
+      riskDisclosure?: string
       graph: TaskGraph
       excluded: readonly BotExclusion[]
       intent: AssignmentIntent

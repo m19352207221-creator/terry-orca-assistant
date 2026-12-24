@@ -1,19 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { randomSecureBytes } from '../platform/random-secure-bytes'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { ask } from './assistant-controls'
+import {
+  activeSnapshot,
+  confirmGraphDispatch,
+  confirmGraphHalt,
+  createHostGraphSchedulers,
+  previewStatusMessage,
+  useGraphPolling,
+  type GraphMode,
+  type HeldGraphSchedulers
+} from './assistant-graph-dispatch'
 import { planTaskGraph, type GraphPlan } from './assistant-graph-plan'
-import { createScheduler, type Scheduler } from './multi-bot-scheduler'
+import { planPlainTextGraph, plainTextBotExclusion } from './plain-text-graph-plan'
 import type { GraphSnapshot, SchedulerResult } from './multi-bot-scheduler-types'
-import { createOwnerDispatchAdapter } from './owner-dispatch-adapter'
+import { readPlainTextCatalog } from './plain-text-qa-service'
 import type { BotCapability } from './bot-capability'
 import type { GraphDirectory } from './assistant-graph-directory-read'
 import type { PortableMemory } from './native-assistant-policy'
-import { parseGraphCheckpoint } from './assistant-graph-checkpoint'
+import {
+  PLAIN_TEXT_QA_MODE,
+  type PlainTextQaBot
+} from '../../../src/shared/rpc-contract/speech/plain-text-qa'
 
 type GraphHost = { client: RpcClient; hostId: string }
 export type GraphSession = {
@@ -24,8 +35,6 @@ export type GraphSession = {
 
 const newId = () =>
   `g${Array.from(randomSecureBytes(12), (v) => v.toString(16).padStart(2, '0')).join('')}`
-const activeSnapshot = (snapshot: GraphSnapshot | null) => snapshot?.summary.state === 'running'
-const checkpointKey = (host: string) => `assistant-graph-checkpoint:${host}`
 
 export function useAssistantGraph({
   host,
@@ -43,9 +52,12 @@ export function useAssistantGraph({
   const [plan, setPlan] = useState<GraphPlan | null>(null)
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null)
   const [directory, setDirectory] = useState<readonly BotCapability[]>([])
+  const [plainTextDirectory, setPlainTextDirectory] = useState<readonly PlainTextQaBot[]>([])
+  const [mode, setMode] = useState<GraphMode>('project')
   const [selected, setSelected] = useState<string | null>()
   const [busy, setBusy] = useState(false)
-  const held = useRef<{ client: RpcClient; hostId: string; scheduler: Scheduler } | null>(null)
+  const held = useRef<HeldGraphSchedulers | null>(null)
+  const activeMode = useRef<GraphMode>('project')
   const preview = useRef<GraphPlan | null>(null)
   const pending = useRef(false)
   const previewEpoch = useRef(0)
@@ -60,29 +72,24 @@ export function useAssistantGraph({
       return
     }
     let keep = true
-    let writes = Promise.resolve()
-    const key = checkpointKey(hostId)
-    const scheduler = createScheduler(createOwnerDispatchAdapter(client, { cancelTakesNoReason }), {
-      persist(next) {
-        const write = writes.then(() => AsyncStorage.setItem(key, JSON.stringify(next)))
-        writes = write.catch(() => undefined)
-        return write
-      }
-    })
+    const created = createHostGraphSchedulers(client, hostId, cancelTakesNoReason)
     held.current = null
     preview.current = null
     setPlan(null)
     setSnapshot(null)
     setSelected(undefined)
-    void AsyncStorage.getItem(key)
-      .then((raw) => {
+    void created
+      .restore()
+      .then((restored) => {
         if (!keep) {
           return
         }
-        if (raw) {
-          setSnapshot(scheduler.restore(parseGraphCheckpoint(raw)))
+        if (restored) {
+          activeMode.current = restored.mode
+          setMode(restored.mode)
+          setSnapshot(restored.snapshot)
         }
-        held.current = { client, hostId, scheduler }
+        held.current = created.held
       })
       .catch(() => {
         if (keep) {
@@ -124,7 +131,11 @@ export function useAssistantGraph({
     preview.current = null
   }
 
-  async function compose(utterance: string, revision = false): Promise<string | null> {
+  async function composeForMode(
+    targetMode: GraphMode,
+    utterance: string,
+    revision = false
+  ): Promise<string | null> {
     if (!utterance.trim() || pending.current) {
       return null
     }
@@ -138,67 +149,94 @@ export function useAssistantGraph({
     }
     const initialHost = currentHost.current
     if (!initialHost) {
-      setStatus(t('assistant.graphNeedSession', '请先连接近期工作'))
+      setStatus(
+        targetMode === 'plain-text'
+          ? t('assistant.graphNeedHost', '请先连接配对电脑。')
+          : t('assistant.graphNeedSession', '请先连接近期工作')
+      )
       return null
     }
     pending.current = true
     const epoch = ++previewEpoch.current
     setBusy(true)
-    const preceding = preview.current?.kind === 'ready' ? preview.current : undefined
+    const preceding =
+      preview.current?.kind === 'ready' &&
+      (preview.current.mode === PLAIN_TEXT_QA_MODE) === (targetMode === 'plain-text')
+        ? preview.current
+        : undefined
     preview.current = null
     setPlan(null)
+    setMode(targetMode)
+    const isStale = () =>
+      previewEpoch.current !== epoch ||
+      currentHost.current?.client !== initialHost.client ||
+      currentHost.current?.hostId !== initialHost.hostId
     try {
-      const session = await load()
-      if (
-        !session ||
-        previewEpoch.current !== epoch ||
-        currentHost.current?.client !== initialHost.client ||
-        currentHost.current?.hostId !== initialHost.hostId ||
-        session.client !== initialHost.client ||
-        session.host !== initialHost.hostId
-      ) {
-        return null
-      }
-      const directory = session.directory
-      if (directory.kind === 'blocked') {
-        setStatus(directory.reason)
-        return directory.reason
-      }
-      setDirectory(directory.capabilities)
       const previousIntent = preceding?.intent ?? (revision ? lastIntent.current : undefined)
-      const result = planTaskGraph({
+      const sharedInput = {
         graphId: newId(),
         revision: revision ? (snapshot?.revision ?? 0) + 1 : 1,
         now: Date.now(),
         utterance,
         previousGoal: preceding?.graph.parentGoal ?? (revision ? snapshot?.parentGoal : undefined),
-        scope: directory.scope,
-        capabilities: directory.capabilities,
-        stats: memory.routing_stats ?? [],
-        learning: memory.routing_feedback ?? [],
         assignment: {
           botId: selected === null ? undefined : (selected ?? previousIntent?.botId),
           excludedBotIds: previousIntent?.excludedBotIds ?? []
         }
-      })
+      }
+      let result: GraphPlan
+      if (targetMode === 'plain-text') {
+        const catalog = await readPlainTextCatalog(initialHost.client)
+        if (isStale()) {
+          return null
+        }
+        setPlainTextDirectory(catalog.bots)
+        result = planPlainTextGraph({ ...sharedInput, catalog })
+      } else {
+        const session = await load()
+        if (
+          !session ||
+          isStale() ||
+          session.client !== initialHost.client ||
+          session.host !== initialHost.hostId
+        ) {
+          return null
+        }
+        if (session.directory.kind === 'blocked') {
+          setStatus(session.directory.reason)
+          return session.directory.reason
+        }
+        setDirectory(session.directory.capabilities)
+        result = planTaskGraph({
+          ...sharedInput,
+          scope: session.directory.scope,
+          capabilities: session.directory.capabilities,
+          stats: memory.routing_stats ?? [],
+          learning: memory.routing_feedback ?? []
+        })
+      }
       setPlan(result)
       preview.current = result
-      const message =
-        result.kind === 'ready'
-          ? result.adviceOnly
-            ? t('assistant.graphAdviceOnly', '仅建议分工。')
-            : t('assistant.graphPreviewOnly', '已自动安排分工。请确认后再派工。')
-          : result.reason
+      const message = previewStatusMessage(result, targetMode, t)
       setStatus(message)
       return message
     } catch {
-      setStatus(t('assistant.graphDirectoryUnavailable', '暂时无法核对项目目录。'))
+      setStatus(
+        targetMode === 'plain-text'
+          ? t('assistant.graphPlainTextDirectoryUnavailable', '暂时无法读取宿主的专业 Bot 目录。')
+          : t('assistant.graphDirectoryUnavailable', '暂时无法核对项目目录。')
+      )
       return null
     } finally {
       pending.current = false
       setBusy(false)
     }
   }
+
+  const compose = (utterance: string, revision = false) =>
+    composeForMode('project', utterance, revision)
+  const composePlainText = (utterance: string, revision = false) =>
+    composeForMode('plain-text', utterance, revision)
 
   function dispatch() {
     const proposed = preview.current
@@ -211,18 +249,10 @@ export function useAssistantGraph({
     if (proposed?.kind !== 'ready' || proposed.adviceOnly || !bound || !canSend()) {
       return
     }
-    const { graph } = proposed
-    const details = graph.subtasks
-      .map(({ botName, goal }) => [botName, goal].join(' · '))
-      .join('\n')
-    ask(
-      t('assistant.graphDispatchTitle', '确认派工？'),
-      `${t(
-        'assistant.graphAutoDispatchBody',
-        '仅授权这一次项目内只读问答。模型用量取决于宿主。'
-      )}\n${details}`,
-      t('assistant.graphDispatchGo', '确认派工'),
-      () => {
+    confirmGraphDispatch({
+      proposed,
+      t,
+      onConfirmed: (nextMode) => {
         if (preview.current !== proposed || !canSend()) {
           return
         }
@@ -230,80 +260,49 @@ export function useAssistantGraph({
         setPlan(null)
         setSelected(undefined)
         lastIntent.current = proposed.intent
+        activeMode.current = nextMode
+        setMode(nextMode)
+        const targetScheduler =
+          nextMode === 'plain-text' ? bound.plainTextScheduler : bound.scheduler
         const confirmation = { confirmed: true, confirmedSideEffects: [] }
         void run(() =>
-          graph.revision > 1
-            ? bound.scheduler.revise(graph, confirmation)
-            : bound.scheduler.start(graph, confirmation)
+          proposed.graph.revision > 1
+            ? targetScheduler.revise(proposed.graph, confirmation)
+            : targetScheduler.start(proposed.graph, confirmation)
         )
       }
-    )
+    })
   }
 
-  function halt(mode: 'pause' | 'cancel') {
-    const scheduler = held.current?.scheduler
+  function halt(haltMode: 'pause' | 'cancel') {
+    const bound = held.current
+    const scheduler =
+      activeMode.current === 'plain-text' ? bound?.plainTextScheduler : bound?.scheduler
     if (!scheduler || pending.current) {
       return
     }
-    ask(
-      mode === 'pause'
-        ? t('assistant.graphPauseTitle', '暂停整个任务图？')
-        : t('assistant.graphCancelTitle', '取消整个任务图？'),
-      t('assistant.graphStopBody', '电脑会更新在途事项并通知 Bot；已执行的动作不可撤回。'),
-      mode === 'pause'
-        ? t('assistant.graphPauseGo', '确认暂停')
-        : t('assistant.graphCancelGo', '确认取消'),
-      () => void run(() => scheduler.halt(mode, true))
-    )
+    confirmGraphHalt({
+      haltMode,
+      t,
+      onConfirmed: () => void run(() => scheduler.halt(haltMode, true))
+    })
   }
 
   const active = !!activeSnapshot(snapshot)
-  useEffect(() => {
-    if (!active || busy || !client) {
-      return
-    }
-    let keep = true
-    const timer = setTimeout(() => {
-      const bound = held.current
-      if (
-        !bound ||
-        pending.current ||
-        bound.client !== client ||
-        client.getState() !== 'connected'
-      ) {
-        if (keep && bound?.client === client && !pending.current) {
-          setSnapshot(bound.scheduler.snapshot())
-        }
-        return
-      }
-      pending.current = true
-      void bound.scheduler
-        .poll()
-        .catch(() => bound.scheduler.snapshot())
-        .then((next) => {
-          if (keep && held.current === bound) {
-            setSnapshot(next)
-          }
-        })
-        .finally(() => {
-          pending.current = false
-        })
-    }, 4000)
-    return () => {
-      keep = false
-      clearTimeout(timer)
-    }
-  }, [active, busy, client, snapshot])
+  useGraphPolling({ active, busy, client, snapshot, held, activeMode, pending, setSnapshot })
 
   return {
     plan,
     snapshot,
     directory,
+    plainTextDirectory: plainTextDirectory.filter((bot) => !plainTextBotExclusion(bot)),
+    mode,
     selected,
     select,
     busy,
     active,
     compose,
+    composePlainText,
     dispatch,
     halt,
     discardPendingPreview: () => ++previewEpoch.current

@@ -1051,6 +1051,7 @@ import {
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
 import { AssistantRequest, ChecklistConfirm } from './speech/assistant-call'
+import { PlainTextQaRpcRequest } from './speech/plain-text-qa'
 import { PublicComparisonRpcRequest } from './speech/public-comparison'
 import {
   DictationChunk,
@@ -2519,6 +2520,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'skills.share': AgentSkillShareRequestSchema,
   'skills.uploadChunk': SkillUploadChunkRequestSchema,
   'speech.assistant.checklist': ChecklistConfirm,
+  'speech.assistant.plainTextQa': PlainTextQaRpcRequest,
   'speech.assistant.plan': AssistantRequest,
   'speech.assistant.publicComparison': PublicComparisonRpcRequest,
   'speech.dictation.cancel': DictationHandle,

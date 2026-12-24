@@ -19,7 +19,7 @@ const checkpointSchema = lazyZodSchema(() => {
     goal: token,
     evidenceUid: token,
     projectId: token,
-    scope: z.literal('public-project-readonly'),
+    scope: z.enum(['public-project-readonly', 'plain-text-home-qa']),
     evidenceTitle: token,
     routeReason: token.optional(),
     dependsOn: z.array(token).max(MAX_SUBTASKS),
@@ -43,7 +43,7 @@ const checkpointSchema = lazyZodSchema(() => {
     finishedAt: z.number().int().positive().optional()
   })
   return z.object({
-    adapterKind: z.literal('orca-owner-rpc'),
+    adapterKind: z.enum(['orca-owner-rpc', 'orca-plain-text-home-rpc']),
     graphId: z.string().regex(/^[a-zA-Z0-9_-]{8,96}$/),
     revision: count,
     parentGoal: token,

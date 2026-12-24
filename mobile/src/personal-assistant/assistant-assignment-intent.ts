@@ -7,7 +7,7 @@ const directive =
 
 export function readAssignmentIntent(
   utterance: string,
-  capabilities: readonly BotCapability[],
+  capabilities: readonly Pick<BotCapability, 'botId' | 'botName'>[],
   selected: AssignmentIntent
 ): { words: string; intent: AssignmentIntent; error?: string } {
   let words = utterance.trim().replace(/^(?:改口|修改)[，,：:]\s*/u, '')

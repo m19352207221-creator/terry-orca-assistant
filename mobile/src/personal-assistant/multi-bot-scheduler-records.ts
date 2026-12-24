@@ -117,7 +117,7 @@ export function initialRecords(
           goal: subtask.goal,
           evidenceUid: subtask.evidenceUid,
           projectId: subtask.projectId ?? '',
-          scope: 'public-project-readonly',
+          scope: subtask.scope ?? 'public-project-readonly',
           evidenceTitle: subtask.evidenceTitle,
           routeReason: subtask.routeReason,
           dependsOn: subtask.dependsOn,
@@ -145,7 +145,7 @@ export function haltSubtask(
       evidenceUid: entry.evidenceUid,
       mode
     })
-    .catch(() => ({ kind: 'refused' as const, reason: '???????' }))
+    .catch(() => ({ kind: 'refused' as const, reason: '操作未确认，请检查原任务状态' }))
 }
 
 export function restoredGraph(saved: GraphSnapshot, now: number): TaskGraph {
@@ -165,7 +165,9 @@ export function recoveredRecords(saved: readonly SubtaskRecord[]): Map<string, S
   return new Map(
     saved.map((entry) => [
       entry.subtaskId,
-      entry.state === 'pending' ? { ...entry, state: 'canceled', reason: '??????????????' } : entry
+      entry.state === 'pending'
+        ? { ...entry, state: 'canceled', reason: '重启前未派工，已取消' }
+        : entry
     ])
   )
 }

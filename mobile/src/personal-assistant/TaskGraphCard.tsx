@@ -23,6 +23,7 @@ type Row = {
 }
 
 const settled = new Set<SubtaskState>(['succeeded', 'failed', 'canceled'])
+const inFlightStates = new Set<SubtaskState>(['pending', 'dispatched', 'running'])
 
 export function TaskGraphCard({
   plan,
@@ -56,9 +57,9 @@ export function TaskGraphCard({
       case 'pending':
         return t('assistant.subtaskPending', '待派工')
       case 'dispatched':
-        return t('assistant.subtaskDispatched', '已派工')
+        return t('assistant.subtaskDispatched', '已派工（在途）')
       case 'running':
-        return t('assistant.subtaskRunning', '执行中')
+        return t('assistant.subtaskRunning', '执行中（在途）')
       case 'succeeded':
         return t('assistant.subtaskSucceeded', '已交付')
       case 'failed':
@@ -126,6 +127,12 @@ export function TaskGraphCard({
           }))
         : []
   const records = new Map((snapshot?.subtasks ?? []).map((subtask) => [subtask.subtaskId, subtask]))
+  const answeredSubtasks = (snapshot?.subtasks ?? []).filter(
+    ({ state, result }) => state === 'succeeded' && !!result
+  )
+  const inFlightSubtasks = (snapshot?.subtasks ?? []).filter(({ state }) =>
+    inFlightStates.has(state)
+  )
   return (
     <View style={s.card}>
       <Text style={s.heading}>{t('assistant.graphTitle', '多 Bot 任务图')}</Text>
@@ -135,7 +142,12 @@ export function TaskGraphCard({
             {t('assistant.graphAdapter', '派工通道 ·')}{' '}
             {snapshot.adapterKind === 'orca-owner-rpc'
               ? t('assistant.graphAdapterOwner', '电脑事项 RPC')
-              : t('assistant.graphAdapterSynthetic', '测试用合成适配器')}
+              : snapshot.adapterKind === 'orca-plain-text-home-rpc'
+                ? t(
+                    'assistant.graphAdapterPlainText',
+                    '普通文本常规 Home 问答（无项目 · 按宿主现有权限，无隔离保证）'
+                  )
+                : t('assistant.graphAdapterSynthetic', '测试用合成适配器')}
           </Text>
           <Text style={s.small}>
             {t('assistant.graphState', '状态 ·')} {summaryLabel()} ·{' '}
@@ -156,6 +168,7 @@ export function TaskGraphCard({
           <Text style={s.small}>
             {t('assistant.graphBudget', '派工额度 ·')} {plan.graph.budgetCap}
           </Text>
+          {!!plan.riskDisclosure && <Text style={s.small}>{plan.riskDisclosure}</Text>}
         </>
       )}
       {plan?.kind === 'refused' && (
@@ -221,18 +234,30 @@ export function TaskGraphCard({
           </View>
         )
       })}
-      {!active && snapshot && snapshot.summary.succeeded > 0 && (
+      {snapshot && answeredSubtasks.length > 0 && (
         <View style={s.card}>
           <Text style={s.heading}>{t('assistant.graphDeliverySummary', '成果汇总')}</Text>
-          {snapshot.subtasks
-            .filter(({ state, result }) => state === 'succeeded' && !!result)
-            .map(({ subtaskId, goal, result }) => (
-              <Text key={subtaskId} selectable style={s.body}>
-                {goal}
-                {'\n'}
-                {result}
-              </Text>
-            ))}
+          {inFlightSubtasks.length > 0 && (
+            <Text selectable style={s.small}>
+              {answeredSubtasks.length}/{snapshot.subtasks.length}{' '}
+              {t('assistant.graphSummaryAnswered', '实答')} + {inFlightSubtasks.length}/
+              {snapshot.subtasks.length} {t('assistant.graphSummaryInFlight', '在途')}
+            </Text>
+          )}
+          {answeredSubtasks.map(({ subtaskId, goal, result }) => (
+            <Text key={subtaskId} selectable style={s.body}>
+              {goal}
+              {'\n'}
+              {result}
+            </Text>
+          ))}
+          {inFlightSubtasks.map(({ subtaskId, botName, goal }) => (
+            <Text key={subtaskId} selectable style={s.body}>
+              {botName} · {goal}
+              {'\n'}
+              {t('assistant.graphSubtaskInFlight', '在途（未收到原回复，不重发、不编造）')}
+            </Text>
+          ))}
         </View>
       )}
       {!!snapshot?.isolated.length && (

@@ -8,56 +8,35 @@ import {
   publicComparisonForPhone
 } from '../../mobile/src/personal-assistant/public-comparison-service'
 import type { UnvalidatedRpcRequestPort } from '../../mobile/src/transport/rpc/unvalidated-rpc-request-port'
-import { RuntimeClient } from '../cli/runtime/client'
 import { createNodeServiceEnvironment } from '../main/backend/node-service-environment'
+import type { PlainTextQaBridge } from '../main/bots/assistant-plain-text-qa'
 import { readPublicComparisonEvidence } from '../main/bots/assistant-public-comparison-source'
 import { resolveOrcadPath } from '../main/orcad/host-runtime/orcad-app-paths'
 import { createProfileStateStore } from '../main/persistence/profile-state/startup/profile-state-store-factory'
 import { OrcaRuntimeService } from '../main/runtime/orca-runtime'
 import { BOT_LIST_METHOD } from '../main/runtime/rpc/methods/bots-list'
 import { STATUS_METHODS } from '../main/runtime/rpc/methods/host-management/status'
-import { publicComparisonMethod } from '../main/runtime/rpc/methods/speech/speech'
+import {
+  plainTextQaMethod,
+  publicComparisonMethod
+} from '../main/runtime/rpc/methods/speech/speech'
 import { OrcaRuntimeRpcServer } from '../main/runtime/rpc/server/runtime-rpc'
 import { setAppEnvironment } from '../shared/app-lifecycle/app-environment'
-import type { Bot } from '../shared/bot-types'
 import { RemoteRuntimeSharedControlConnection } from '../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { pairedRuntimeConnectionFromOffer } from '../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../shared/remote-runtime/pairing/pairing'
 import { restrictWindowsDirectoryAsync } from '../shared/secure-storage/secure-path-windows-acl'
-import { isAgentChatPermissionMode } from '../shared/agent-launch/permissions/agent-chat-permission-values'
 import { HOME_COMPARISON_REQUEST_ID } from '../shared/rpc-contract/speech/public-comparison'
 import { createHomeComparisonCarrier } from './home-comparison-carrier'
 import { openHomeComparisonLedger, runHomeComparison } from './home-comparison-ledger'
+import { inspectLocalComparisonTarget, runPlainTextPreflight } from './plain-text-home-acceptance'
 import { readProjectRoutingPreflight } from './project-routing-preflight'
-
-async function inspectLocalComparisonTarget() {
-  const client = new RuntimeClient(undefined, 5_000, null, null)
-  const { result } = await client.call<{ bots: Bot[]; botsEnabled?: boolean }>('bots.list')
-  const matches = result.bots.filter(({ name }) => name === '\u9a8c\u6536-Bot')
-  const target = matches.length === 1 ? matches[0] : undefined
-  const model = target?.launch?.model
-  return {
-    matches: matches.length,
-    botsEnabled: result.botsEnabled === true,
-    dsh: target?.agent === 'dsh',
-    model: model && /^[a-z\d./:_-]{1,128}$/i.test(model) ? model : null,
-    permissionMode: isAgentChatPermissionMode(target?.permissionMode)
-      ? target.permissionMode
-      : null,
-    paused: target ? target.paused === true : null,
-    ownerOnly: target
-      ? !target.shareViewer && !target.shares?.length && !target.members.length
-      : null,
-    hasHome: Boolean(target?.chatSessionId),
-    matchesConfiguredHome:
-      target?.chatSessionId === process.env.ORCA_ASSISTANT_HOME_ACCEPTANCE_TARGET
-  }
-}
 
 async function withPairedPhone<T>(
   userDataPath: string,
   onConnected: (phone: UnvalidatedRpcRequestPort, authorize: () => void) => Promise<T>,
-  home?: NonNullable<Parameters<typeof publicComparisonMethod>[0]>
+  home?: NonNullable<Parameters<typeof publicComparisonMethod>[0]>,
+  plainText?: PlainTextQaBridge
 ) {
   if (process.platform === 'win32' && !(await restrictWindowsDirectoryAsync(userDataPath))) {
     throw new Error('public_comparison_profile_acl_unavailable')
@@ -83,14 +62,33 @@ async function withPairedPhone<T>(
   const runtime = new OrcaRuntimeService(store)
   runtime.markHeadlessServer()
   let allowedDeviceId: string | undefined
+  const guardDevice = (deviceId: string, error: string) => {
+    if (allowedDeviceId !== deviceId) {
+      throw new Error(error)
+    }
+  }
   const method = publicComparisonMethod(
     home &&
-      (async (input, deviceId) => {
-        if (allowedDeviceId !== deviceId) {
-          throw new Error('public_comparison_home_phone_mismatch')
-        }
-        return home(input, deviceId)
-      })
+      (async (input, deviceId) => (
+        guardDevice(deviceId, 'public_comparison_home_phone_mismatch'),
+        home(input, deviceId)
+      ))
+  )
+  const plainTextMethod = plainTextQaMethod(
+    plainText && {
+      catalog: async (deviceId) => (
+        guardDevice(deviceId, 'plain_text_qa_phone_mismatch'),
+        plainText.catalog(deviceId)
+      ),
+      submit: async (input, deviceId) => (
+        guardDevice(deviceId, 'plain_text_qa_phone_mismatch'),
+        plainText.submit(input, deviceId)
+      ),
+      receipt: async (input, deviceId) => (
+        guardDevice(deviceId, 'plain_text_qa_phone_mismatch'),
+        plainText.receipt(input, deviceId)
+      )
+    }
   )
   // This host has no PTY provider, agent dispatcher, or general-purpose RPC routes.
   const rpc = new OrcaRuntimeRpcServer({
@@ -99,7 +97,7 @@ async function withPairedPhone<T>(
     enableWebSocket: true,
     wsPort: 0,
     pinnedBindHost: '127.0.0.1',
-    methods: [...STATUS_METHODS, BOT_LIST_METHOD, method]
+    methods: [...STATUS_METHODS, BOT_LIST_METHOD, method, plainTextMethod]
   })
   try {
     await rpc.start()
@@ -130,8 +128,16 @@ async function withPairedPhone<T>(
       }
       return await onConnected(
         {
-          sendRequest: (method, params, options) =>
-            phone.request(method, params, options?.timeoutMs ?? 10_000)
+          async sendRequest(name, params, options) {
+            const res = await phone.request(name, params, options?.timeoutMs ?? 10_000)
+            if (!res.ok) {
+              return { id: res.id, ok: false, error: res.error }
+            }
+            const runtimeId = res._meta?.runtimeId
+            return runtimeId
+              ? { id: res.id, ok: true, result: res.result, _meta: { runtimeId } }
+              : { id: res.id, ok: true, result: res.result }
+          }
         },
         () => {
           allowedDeviceId = offer.deviceId
@@ -239,7 +245,10 @@ async function main(mode?: string) {
     mode !== undefined &&
     mode !== '--home-submit-once' &&
     mode !== '--home-receipt' &&
-    mode !== '--project-routing-preflight'
+    mode !== '--project-routing-preflight' &&
+    mode !== '--plain-text-preview' &&
+    mode !== '--plain-text-submit-once' &&
+    mode !== '--plain-text-receipt'
   ) {
     throw new Error('public_comparison_preflight_unknown_mode')
   }
@@ -249,6 +258,17 @@ async function main(mode?: string) {
       console.log(
         JSON.stringify(await withPairedPhone(profile, readProjectRoutingPreflight), null, 2)
       )
+      return
+    }
+    if (
+      mode === '--plain-text-preview' ||
+      mode === '--plain-text-submit-once' ||
+      mode === '--plain-text-receipt'
+    ) {
+      const output = await runPlainTextPreflight(mode, (onConnected, bridge) =>
+        withPairedPhone(profile, onConnected, undefined, bridge)
+      )
+      console.log(JSON.stringify(output, null, 2))
       return
     }
     const receipt = mode

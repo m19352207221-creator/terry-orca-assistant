@@ -62,6 +62,12 @@ export function createOwnerDispatchAdapter(
   return {
     kind: 'orca-owner-rpc',
     async dispatch(request: DispatchRequest): Promise<DispatchAck> {
+      if (request.scope !== 'public-project-readonly') {
+        return {
+          kind: 'refused',
+          reason: 'Project dispatch only accepts public-project-readonly requests.'
+        }
+      }
       const listed = await botsListRead
         .request(client, undefined, { failWhenDisconnected: true })
         .then(botsListRead.interpret)

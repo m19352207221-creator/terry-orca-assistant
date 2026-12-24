@@ -77,3 +77,78 @@ explicit selection and cancellation, cross-project refusal, budget boundaries, p
 the request checkpoint and late-result isolation. The offline carrier verifies scheduling behavior.
 Two real project Bot answers and their combined delivery remain pending authoritative project ACLs,
 eligible Bot contracts and host-enforced tool-free delivery. iPhone hardware was outside this run.
+
+## Plain-text dual-Bot Home acceptance
+
+An explicit project-free plain-text Q&A path (`普通文本问答`, RPC `speech.assistant.plainTextQa`)
+now connects Fork's paired mobile RPC to live specialist discovery (`bots.roster` / `orca bot list`
+joined with owner-only `bots.list` Home bindings) and durable at-most-once regular Home delivery
+without relaxing any project gate.
+
+- **Project boundary preserved**: In the same loopback paired-mobile session, project routing still
+  stopped at `宿主无法核验项目公开权限，已阻止派工。` (`planning: refused`, `0` project sends) and
+  never downgraded a refused project request to plain-text mode.
+- **Dynamic discovery and exclusions**: The Fork paired RPC read 9 live local Bots from the
+  installed host and automatically excluded 4 personal/persona/life/private-decision roles
+  (`个人助理`, `Terry Pro`, `Terry 分身`, `Terry 朋友版分身`). No recipient was hardcoded or
+  pre-selected for the trial.
+- **Automatic splitting and isolated dispatch (`ptqa-20261224-01`)**:
+  The unnamed goal (`请为一款通用任务应用的手机进度页写按钮和四种状态的短文案，另列断网重连避免重复交付的可观察验收用例，汇总给我`)
+  split into 2 independent parallel plain-text questions (`projectScope: none`, zero attachments,
+  zero memory/history, zero project data or actions, explicit regular-Home risk disclosure):
+  - `s1` -> `UI-Bot` (`antigravity`, configured model `gemini-4-hydrogen`), matched by `界面与交互文案`,
+    received only the mobile progress-page copy question.
+  - `s2` -> `验收-Bot` (`dsh`, launch model unstated by host — reported honestly without fabrication),
+    matched by `验收与独立审查`, received only the reconnect deduplication acceptance-case question.
+- **Live delivery outcome (truthful 1/2 answered, 1/2 in-flight)**:
+  - Durable SQLite ledger (`orca-fork-acceptance/ptqa-20261224-01.sqlite`, kept outside the repo)
+    recorded exactly 2 claims and 2 sends total (1 per Bot, 0 retries, 0 duplicates, 0 reuse of
+    `assistant-home-20261224-01`). All private message IDs, Home UUIDs, and Dispatch IDs remain
+    local only.
+  - `s2` (`验收-Bot`) answered via its verified Home thread (`answerSha256`:
+    `74a1a6880aa0a2612bfb16af3c1b96e301e7f8a65a3e782281ceccb1fd02c877`) with 8 observable
+    reconnect-deduplication acceptance cases, recovered cleanly over Fork's paired mobile RPC.
+  - `s1` (`UI-Bot`) remained queued (`handled: false`) in its Home mailbox even after the
+    coordinator opened its Home and sent a wakeup notice (an older unrelated question in `UI-Bot`'s
+    Home mailbox was also `handled: false` with `lastSaid: null`). Per ledger rules, the Fork did
+    not resend, re-dispatch, or count any unrelated wakeup reply.
+- **Read-only recovery without resending**:
+  Once `UI-Bot`'s Home consumes the original queued question and replies to its thread, recover both
+  answers onto the same mobile card snapshot without issuing any new send:
+
+```sh
+node config/scripts/runtime-verification/assistant-public-comparison-preflight.mjs --plain-text-receipt
+```
+
+- **Continuation readback and truthful 1/2 + 1/2 in-flight UI closure**:
+  - A read-only continuation check (`orca orchestration request-show`, `orca orchestration inbox` on
+    the target Home Run and original sender mailbox, `orca bot chats`, and read-only inspection of
+    `orca-fork-acceptance/ptqa-20261224-01.sqlite`) confirmed the ledger still holds exactly `2`
+    claims and `2` sends total (`0` resends, `0` new cross-Bot deliveries, `0` project dispatches).
+  - `s1` (`UI-Bot`) remained unconsumed (`read: 0`, `handled: false`, `delivered_at: null`) along
+    with the coordinator's wakeup notice (`read: 0`, `delivered_at: null`), and `UI-Bot`'s Home
+    still showed `lastSaid: null` with no reply in the original sender mailbox. No new send or
+    preflight script loading installed `windows-security.node` was executed during this readback.
+  - Updated `TaskGraphCard` and mobile localization strings so active partially-answered graphs
+    render `在途` on in-flight subtask badges (`已派工（在途）` / `执行中（在途）`) and display
+    the `成果汇总` summary card immediately with `1/2 实答 + 1/2 在途` and explicit non-fabrication
+    in-flight status (`在途（未收到原回复，不重发、不编造）`), rather than hiding `成果汇总` while
+    one subtask stays in flight. `plain-text-home-acceptance.ts` mirrors this with `deliverySummary`
+    and `inFlightDeliveries`.
+- **Offline and verification coverage**:
+  - Focused offline suites cover unnamed dual-Bot splitting, single-goal routing, temporary pinning,
+    exclusion, restoring automatic routing, personal/persona/paused/self/shared/unrelated refusals,
+    project vs. plain-text boundaries, at-most-once SQLite ledger concurrency/restart recovery,
+    strict reply correlation (rejecting unrelated wakeup replies), partial failure, truthful
+    `1/2 实答 + 1/2 在途` UI rendering on `TaskGraphCard`, and checkpoint late-reply recovery onto
+    the same card.
+  - Earlier baseline menu performance check (`mobile/src/session/native-chat/composer/menus/use-mobile-native-chat-mention-bots.performance.test.ts`
+    and `MobileNativeChatComposerMenu.performance.test.tsx`): no threshold was widened and this
+    change did not touch `mobile/src/bots/` or `mobile/src/session/`. In the initial run,
+    `MobileNativeChatComposerMenu.performance.test.tsx` passed in 17 ms and case 1 of
+    `use-mobile-native-chat-mention-bots.performance.test.ts` passed in 345–372 ms, while case 2
+    hit the 5 s Vitest timeout on Windows due to pre-existing `flushMicrotasks()` timer scheduling
+    overhead (~93 ms/RPC under Windows 15.6 ms timer granularity across two `n=50` scales).
+  - Full native unit preflight (`ensure-native-runtime.mjs` / `node-pty` rebuild) remains blocked
+    on this Windows host because the Visual Studio C++ build toolchain is not installed. iPhone
+    hardware, execution isolation, and real provider billing remain outside this acceptance run.

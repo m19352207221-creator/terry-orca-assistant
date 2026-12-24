@@ -57,6 +57,10 @@ export function NativeAssistantHome() {
     correct
   } = useAssistantConversation()
   const disabled = !!pending || busy || updating
+  const assignableBots =
+    graph.mode === 'plain-text'
+      ? graph.plainTextDirectory
+      : graph.directory.filter((bot) => !botExclusion(bot, { permission: 'read-only', budget: 1 }))
   return (
     <ScrollView
       contentContainerStyle={s.page}
@@ -138,11 +142,16 @@ export function NativeAssistantHome() {
                 onPress={() => void graph.compose(text)}
               />
               <Button
+                label={t('assistant.graphPlainTextPreview', '普通文本问答')}
+                disabled={!text.trim() || disabled || graph.busy}
+                onPress={() => void graph.composePlainText(text)}
+              />
+              <Button
                 label={t('assistant.call', '开始通话')}
                 disabled={disabled || graph.busy}
                 onPress={startGraphCall}
               />
-              {!!graph.directory.length && (
+              {!!assignableBots.length && (
                 <Button
                   label={t('assistant.graphChooseBot', '指定本次 Bot')}
                   disabled={graph.busy}
@@ -171,17 +180,15 @@ export function NativeAssistantHome() {
                   disabled={graph.busy}
                   onPress={() => graph.select()}
                 />
-                {graph.directory
-                  .filter((bot) => !botExclusion(bot, { permission: 'read-only', budget: 1 }))
-                  .map((bot) => (
-                    <Button
-                      key={bot.botId}
-                      label={bot.botName}
-                      primary={graph.selected === bot.botId}
-                      disabled={graph.busy}
-                      onPress={() => graph.select(bot.botId)}
-                    />
-                  ))}
+                {assignableBots.map((bot) => (
+                  <Button
+                    key={bot.botId}
+                    label={bot.botName}
+                    primary={graph.selected === bot.botId}
+                    disabled={graph.busy}
+                    onPress={() => graph.select(bot.botId)}
+                  />
+                ))}
               </View>
             )}
           </>
@@ -378,7 +385,11 @@ export function NativeAssistantHome() {
         onDispatch={graph.dispatch}
         onPause={() => graph.halt('pause')}
         onCancel={() => graph.halt('cancel')}
-        onRevise={() => void graph.compose(text, true)}
+        onRevise={() =>
+          void (graph.mode === 'plain-text'
+            ? graph.composePlainText(text, true)
+            : graph.compose(text, true))
+        }
         onCorrect={correct}
       />
       <AssistantPreferences memory={memory} setMemory={setMemory} setStatus={setStatus} />

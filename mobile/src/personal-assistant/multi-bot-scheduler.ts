@@ -290,15 +290,15 @@ export function createScheduler(adapter: DispatchAdapter, options: SchedulerOpti
       for (const entry of active) {
         set(entry.subtaskId, {
           state: mode === 'pause' && entry.state !== 'pending' ? 'paused' : 'canceled',
-          reason: entry.state === 'pending' ? '???????' : '????????????',
+          reason: entry.state === 'pending' ? '尚未派工，已取消' : '已请求停止，后续结果已隔离',
           finishedAt: now()
         })
       }
-      note = mode === 'pause' ? '??????????' : '??????????'
+      note = mode === 'pause' ? '已请求暂停任务图' : '已请求取消任务图'
       await options.persist?.(snapshot())
       for (const entry of active.filter(({ requestId }) => requestId)) {
         const ack = await haltSubtask(adapter, current, entry, mode)
-        set(entry.subtaskId, { reason: ack.kind === 'done' ? '?????????' : ack.reason })
+        set(entry.subtaskId, { reason: ack.kind === 'done' ? '已通知宿主停止' : ack.reason })
       }
       await options.persist?.(snapshot())
       return { kind: 'ok', snapshot: snapshot() }

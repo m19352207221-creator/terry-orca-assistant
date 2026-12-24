@@ -1,3 +1,5 @@
+export type DispatchScope = 'public-project-readonly' | 'plain-text-home-qa'
+
 export type DispatchRequest = {
   graphId: string
   revision: number
@@ -11,7 +13,7 @@ export type DispatchRequest = {
   goal: string
   evidenceUid: string
   projectId: string
-  scope: 'public-project-readonly'
+  scope: DispatchScope
   permission: 'read-only'
   budget: number
   sideEffect: boolean
@@ -33,9 +35,9 @@ export type Observation =
 
 export type HaltAck = { kind: 'done' } | { kind: 'refused'; reason: string }
 
-/** The only write path. `orca-owner-rpc` is the real one; `synthetic-test` exists for tests alone. */
+/** The only write paths. `orca-owner-rpc` is project items; `orca-plain-text-home-rpc` is plain-text Home Q&A; `synthetic-test` exists for tests alone. */
 export type DispatchAdapter = {
-  readonly kind: 'orca-owner-rpc' | 'synthetic-test'
+  readonly kind: 'orca-owner-rpc' | 'orca-plain-text-home-rpc' | 'synthetic-test'
   dispatch(request: DispatchRequest): Promise<DispatchAck>
   observe(request: ObservationRequest): Promise<Observation>
   halt(request: ObservationRequest & { mode: 'pause' | 'cancel' }): Promise<HaltAck>
@@ -73,7 +75,7 @@ export type SubtaskRecord = {
   goal: string
   evidenceUid: string
   projectId: string
-  scope: 'public-project-readonly'
+  scope: DispatchScope
   evidenceTitle: string
   routeReason?: string
   dependsOn: readonly string[]

@@ -11,6 +11,7 @@ export type SubtaskSpec = {
   evidenceTitle: string
   routeReason?: string
   projectId?: string
+  scope?: 'public-project-readonly' | 'plain-text-home-qa'
   permission: 'read-only'
   budget: number
   dependsOn: readonly string[]
@@ -44,13 +45,14 @@ const parallel = new Set([
   '同时',
   '并且',
   '另外',
+  '另',
   '以及',
   '还有',
   'independently',
   'in parallel'
 ])
 const marker =
-  /(?:^|[，,；;。]\s*)(再独立|独立|先|再|然后|之后|接着|最后|同时|并且|另外|以及|还有|then\b|independently\b|in parallel\b)\s*/gi
+  /(?:^|[，,；;。]\s*)(再独立|独立|先|再|然后|之后|接着|最后|同时|并且|另外|另(?=[列写拟给附补查核整理提供分析])|以及|还有|then\b|independently\b|in parallel\b)\s*/gi
 const finalMerge =
   /[，,；;。]\s*(?:(?:最后|然后|再)\s*)?(?:合并|汇总|整合)(?:结果|成果|两项)?(?:给我|发给我|一起交付)?[。！!.\s]*$/u
 
@@ -158,6 +160,7 @@ export type ClauseAssignment =
       evidenceTitle: string
       routeReason?: string
       projectId?: string
+      scope?: 'public-project-readonly' | 'plain-text-home-qa'
     }
   | { kind: 'unresolved'; reason: string }
 
@@ -193,6 +196,7 @@ export function composeTaskGraph(input: {
       evidenceTitle: assigned.evidenceTitle,
       routeReason: assigned.routeReason,
       projectId: assigned.projectId,
+      scope: assigned.scope,
       permission: input.requirement.permission,
       budget: input.requirement.budget,
       dependsOn: clause.after === null ? [] : [`s${clause.after + 1}`],

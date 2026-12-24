@@ -97,6 +97,29 @@ and [docs/assistant-dispatch-manifest.md](assistant-dispatch-manifest.md).
 See the [automatic scheduling acceptance record](assistant-public-comparison-acceptance.md#automatic-project-routing)
 for the live scope refusal and the offline routing and recovery coverage.
 
+## Project-free plain-text Home Q&A
+
+Ordinary text delegation that does not depend on any project, repository, attachment, memory,
+or history uses a separate explicit entry (`普通文本问答`, RPC method
+`speech.assistant.plainTextQa`). It never weakens or bypasses project ACLs, dispatch contracts,
+or budgets, and a refused project task graph is never automatically downgraded to plain-text
+delegation.
+
+The paired phone reads the live host's reachable specialist roster (`bots.roster` / `orca bot list`
+joined with owner-only `bots.list` Home bindings). Paused, self, shared, unconfigured, personal,
+persona/twin, life, and private-decision Bots are excluded automatically, and unrelated roles are
+refused instead of guessed. Temporary pinning, exclusion, restoring automatic selection, and
+per-task confirmation work on the same `TaskGraphCard`. Each recipient receives only its own
+split question and explicit text-only constraints. Up to two eligible specialist Bots may receive
+at most one question per graph, guarded by a durable SQLite ledger (`synchronous = FULL`) before
+`orca orchestration send --type question` runs. Timeout or restart recovery reads the ledger and
+host receipts without resending. Plain-text regular Home Q&A explicitly discloses that each Bot
+runs under its regular Home session and permissions, may consume quota or incur charges, and
+provides no sandbox or tool-free isolation proof.
+
+See the [plain-text dual-Bot acceptance record](assistant-public-comparison-acceptance.md#plain-text-dual-bot-home-acceptance)
+for the live paired-RPC verification and read-only receipt recovery command.
+
 ## Boundaries
 
 - The phone requests scoped item summaries from up to five eligible local Home rooms

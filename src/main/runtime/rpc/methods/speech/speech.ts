@@ -10,6 +10,12 @@ import {
   type HomeComparisonInput,
   type HomeComparisonReply
 } from '../../../../../shared/rpc-contract/speech/public-comparison'
+import {
+  PlainTextQaReceiptRequest,
+  PlainTextQaRpcRequest,
+  PlainTextQaSubmitRequest
+} from '../../../../../shared/rpc-contract/speech/plain-text-qa'
+import type { PlainTextQaBridge } from '../../../../bots/assistant-plain-text-qa'
 import { itemsViewerOf } from '../bots-items-owner-person'
 import {
   DictationChunk,
@@ -70,8 +76,43 @@ export function publicComparisonMethod(
   })
 }
 
+export function plainTextQaMethod(bridge?: PlainTextQaBridge) {
+  return defineMethod({
+    name: 'speech.assistant.plainTextQa',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PlainTextQaRpcRequest,
+    handler: async (params, context) => {
+      const deviceId = requireAssistantPhone(context)
+      if (
+        context.callerScope?.kind !== 'mobile' ||
+        context.callerScope.delegated ||
+        itemsViewerOf(context) !== ''
+      ) {
+        throw new Error('plain_text_qa_owner_phone_required')
+      }
+      if (params.action === 'catalog') {
+        if (bridge) {
+          return bridge.catalog(deviceId)
+        }
+        const { readRuntimePlainTextCatalog } =
+          await import('../../../../bots/assistant-plain-text-qa')
+        return readRuntimePlainTextCatalog(context.runtime)
+      }
+      if (!bridge) {
+        throw new Error('plain_text_qa_home_carrier_unavailable')
+      }
+      if (params.action === 'submit') {
+        return bridge.submit(PlainTextQaSubmitRequest.parse(params), deviceId)
+      }
+      return bridge.receipt(PlainTextQaReceiptRequest.parse(params), deviceId)
+    }
+  })
+}
+
 export const SPEECH_METHODS = [
   publicComparisonMethod(),
+  plainTextQaMethod(),
   defineMethod({
     name: 'speech.assistant.plan',
     permission: 'workspace',
